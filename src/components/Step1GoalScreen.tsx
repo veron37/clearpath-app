@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { GoalOption } from '../types/onboarding';
+import { StepLayout } from './StepLayout';
 
 const GOAL_OPTIONS: GoalOption[] = [
   'Quit porn completely',
@@ -37,38 +38,15 @@ export function Step1GoalScreen({
   }, [selectedGoal, onSelectGoal, onContinue, onBack]);
 
   return (
-    <section className="screen" aria-label="Step 1">
-      <div className="step-top">
-        <button type="button" className="back" onClick={onBack} aria-label="Go back">
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M15 18l-6-6 6-6" />
-          </svg>
-        </button>
-        <span className="step-label">Step 1 of 7</span>
-      </div>
-
-      <div
-        className="step-progress"
-        role="progressbar"
-        aria-valuenow={1}
-        aria-valuemin={1}
-        aria-valuemax={7}
-      >
-        <div className="step-progress-fill" style={{ width: '14.3%' }} />
-      </div>
-
-      <h2 className="q-title">What brings you here today?</h2>
-      <p className="q-sub">Pick the one that fits best. You can change it later.</p>
-
+    <StepLayout
+      step={1}
+      title="What brings you here today?"
+      subtitle="Pick the one that fits best. You can change it later."
+      note="Your answer stays private on your device."
+      canContinue={Boolean(selectedGoal)}
+      onBack={onBack}
+      onContinue={onContinue}
+    >
       <div className="opts" role="radiogroup" aria-label="Your goal">
         {GOAL_OPTIONS.map((option) => {
           const isSelected = selectedGoal === option;
@@ -100,18 +78,6 @@ export function Step1GoalScreen({
           );
         })}
       </div>
-
-      <div className="footer-area">
-        <p className="note">Your answer stays private on your device.</p>
-        <button
-          type="button"
-          className="cta"
-          disabled={!selectedGoal}
-          onClick={onContinue}
-        >
-          Continue
-        </button>
-      </div>
-    </section>
+    </StepLayout>
   );
 }

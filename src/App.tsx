@@ -795,10 +795,13 @@ export function App() {
   const activePin = loadPrivacyPin();
   const lockedNow = isAppLocked && Boolean(activePin);
 
+  const isStepScreen = screen.startsWith('step-');
   const shellClass =
     !lockedNow && (isTabScreen || screen === 'admin')
       ? 'shell shell-wide'
-      : 'shell';
+      : isStepScreen
+        ? 'shell shell-step'
+        : 'shell';
 
   if (lockedNow && activePin) {
     return (

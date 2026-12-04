@@ -28,7 +28,7 @@ export function StepLayout({
   const progressPct = `${Math.round((step / totalSteps) * 1000) / 10}%`;
 
   return (
-    <section className="screen" aria-label={`Step ${step}`}>
+    <section className="screen step-screen" aria-label={`Step ${step}`}>
       <div className="step-top">
         <button type="button" className="back" onClick={onBack} aria-label="Go back">
           <svg
@@ -59,10 +59,12 @@ export function StepLayout({
         <div className="step-progress-fill" style={{ width: progressPct }} />
       </div>
 
-      <h2 className="q-title">{title}</h2>
-      <p className="q-sub">{subtitle}</p>
+      <div className="step-body">
+        <h2 className="q-title">{title}</h2>
+        <p className="q-sub">{subtitle}</p>
 
-      {children}
+        {children}
+      </div>
 
       <div className="footer-area">
         <p className="note">{note}</p>
