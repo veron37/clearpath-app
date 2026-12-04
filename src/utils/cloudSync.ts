@@ -1,0 +1,438 @@
+import { supabase } from '../lib/supabase';
+import type {
+  DayEntry,
+  DayStatus,
+  GenderOption,
+  GoalOption,
+  HomeWidgetId,
+  MissionState,
+  MoodOption,
+  NoteItem,
+  OnboardingData,
+  ThemeMode,
+} from '../types/onboarding';
+import { computeMissionStats, toArray } from './mission';
+
+export type UserRole = 'user' | 'admin';
+
+export interface CloudUserBundle {
+  role: UserRole;
+  email: string;
+  hasProfile: boolean;
+  data: OnboardingData;
+  mission: MissionState;
+  error?: string;
+}
+
+export interface AdminUserSummary {
+  id: string;
+  email: string;
+  role: UserRole;
+  goal?: string;
+  initialTarget: number;
+  started: boolean;
+  cleanCount: number;
+  currentStreak: number;
+  remaining: number;
+  lastLogDate?: string;
+  createdAt: string;
+}
+
+interface ProfileRow {
+  id: string;
+  email: string;
+  role: UserRole;
+  goal: GoalOption | null;
+  age: number | null;
+  habit_duration_label: string | null;
+  habit_years: number | null;
+  weekly_label: string | null;
+  weekly_avg: number | null;
+  last_time: string | null;
+  peak_time: string[] | null;
+  triggers: string[] | null;
+  motivation: string[] | null;
+  display_name?: string | null;
+  avatar_url?: string | null;
+  gender?: GenderOption | null;
+  height_cm?: number | null;
+  weight_kg?: number | null;
+  theme?: ThemeMode | null;
+  reminder_time?: string | null;
+  notes?: NoteItem[] | null;
+  signature_data_url?: string | null;
+  signed_at?: string | null;
+  created_at: string;
+}
+
+interface MissionRow {
+  user_id: string;
+  started: boolean;
+  started_at: string | null;
+  initial_target: number;
+}
+
+interface DailyLogRow {
+  user_id: string;
+  log_date: string;
+  status: DayStatus | null;
+  mood: MoodOption | null;
+}
+
+function logsToMissionParts(logs: DailyLogRow[]): {
+  entries: DayEntry[];
+  moods: Record<string, MoodOption>;
+} {
+  const entries: DayEntry[] = [];
+  const moods: Record<string, MoodOption> = {};
+  for (const row of logs) {
+    if (row.status === 'clean' || row.status === 'slip') {
+      entries.push({ date: row.log_date, status: row.status });
+    }
+    if (row.mood) {
+      moods[row.log_date] = row.mood;
+    }
+  }
+  entries.sort((a, b) => a.date.localeCompare(b.date));
+  return { entries, moods };
+}
+
+export async function fetchUserBundle(
+  userId: string,
+  fallbackEmail: string
+): Promise<CloudUserBundle | null> {
+  if (!supabase) return null;
+
+  const [userAuthRes, profileRes, missionRes, logsRes] = await Promise.all([
+    supabase.auth.getUser(),
+    supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+    supabase.from('missions').select('*').eq('user_id', userId).maybeSingle(),
+    supabase
+      .from('daily_logs')
+      .select('user_id, log_date, status, mood')
+      .eq('user_id', userId),
+  ]);
+
+  if (profileRes.error) {
+    console.error('Failed to load profile:', profileRes.error.message);
+  }
+  if (missionRes.error) {
+    console.error('Failed to load mission:', missionRes.error.message);
+  }
+
+  const profile = profileRes.data as ProfileRow | null;
+  const missionRow = missionRes.data as MissionRow | null;
+  const logRows = (logsRes.data as DailyLogRow[] | null) ?? [];
+  const { entries, moods } = logsToMissionParts(logRows);
+  const metaNotes = userAuthRes.data.user?.user_metadata?.clearpath_notes as
+    | NoteItem[]
+    | undefined;
+  const metaWidgets = userAuthRes.data.user?.user_metadata
+    ?.clearpath_home_widgets as HomeWidgetId[] | undefined;
+  const resolvedNotes = Array.isArray(profile?.notes)
+    ? profile.notes
+    : Array.isArray(metaNotes)
+      ? metaNotes
+      : undefined;
+  const resolvedHomeWidgets = Array.isArray(metaWidgets)
+    ? metaWidgets
+    : undefined;
+
+  const data: OnboardingData = profile
+    ? {
+        goal: profile.goal ?? undefined,
+        age: profile.age ?? 22,
+        habitDurationLabel: profile.habit_duration_label ?? undefined,
+        habitYears: profile.habit_years ?? undefined,
+        weeklyLabel: profile.weekly_label ?? undefined,
+        weeklyAvg: profile.weekly_avg ?? undefined,
+        lastTime: profile.last_time ?? undefined,
+        peakTime: profile.peak_time ?? undefined,
+        triggers: profile.triggers ?? undefined,
+        motivation: profile.motivation ?? undefined,
+        displayName: profile.display_name ?? undefined,
+        avatarDataUrl: profile.avatar_url ?? undefined,
+        gender: profile.gender ?? undefined,
+        heightCm: profile.height_cm ?? undefined,
+        weightKg: profile.weight_kg ?? undefined,
+        theme: profile.theme ?? undefined,
+        reminderTime: profile.reminder_time ?? undefined,
+        notes: resolvedNotes,
+        homeWidgets: resolvedHomeWidgets,
+        signatureDataUrl: profile.signature_data_url ?? undefined,
+        signedAt: profile.signed_at ?? undefined,
+        createdAt: profile.created_at,
+      }
+    : { age: 22, notes: resolvedNotes, homeWidgets: resolvedHomeWidgets };
+
+  const mission: MissionState = missionRow
+    ? {
+        started: missionRow.started,
+        startedAt: missionRow.started_at ?? undefined,
+        initialTarget: missionRow.initial_target,
+        entries,
+        moods,
+      }
+    : { started: false, initialTarget: 300, entries: [], moods: {} };
+
+  return {
+    role: profile?.role ?? 'user',
+    email: profile?.email ?? fallbackEmail,
+    hasProfile: Boolean(profile),
+    data,
+    mission,
+    error: profileRes.error?.message || missionRes.error?.message,
+  };
+}
+
+export async function syncProfileAndMission(
+  userId: string,
+  email: string,
+  data: OnboardingData,
+  mission: MissionState
+): Promise<{ error?: string }> {
+  if (!supabase) return {};
+
+  const { data: existingProfile, error: selectErr } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('id', userId)
+    .maybeSingle();
+
+  if (selectErr) {
+    console.error('Profile lookup failed:', selectErr.message);
+    return { error: selectErr.message };
+  }
+
+  const basePayload = {
+    email,
+    goal: data.goal ?? null,
+    age: data.age !== undefined ? Math.round(data.age) : null,
+    habit_duration_label: data.habitDurationLabel ?? null,
+    habit_years: data.habitYears ?? null,
+    weekly_label: data.weeklyLabel ?? null,
+    weekly_avg: data.weeklyAvg ?? null,
+    last_time: data.lastTime ?? null,
+    peak_time: data.peakTime ? toArray(data.peakTime) : null,
+    triggers: data.triggers ? toArray(data.triggers) : null,
+    motivation: data.motivation ? toArray(data.motivation) : null,
+    updated_at: new Date().toISOString(),
+  };
+
+  const extendedPayload = {
+    ...basePayload,
+    display_name: data.displayName ?? null,
+    avatar_url: data.avatarDataUrl ?? null,
+    gender: data.gender ?? null,
+    height_cm: data.heightCm !== undefined ? Math.round(data.heightCm) : null,
+    weight_kg: data.weightKg ?? null,
+    theme: data.theme ?? null,
+    reminder_time: data.reminderTime ?? null,
+    notes: data.notes ?? null,
+    signature_data_url: data.signatureDataUrl ?? null,
+    signed_at: data.signedAt ?? null,
+  };
+
+  if (existingProfile) {
+    const { error } = await supabase
+      .from('profiles')
+      .update(extendedPayload)
+      .eq('id', userId);
+    if (error) {
+      const { error: fallbackErr } = await supabase
+        .from('profiles')
+        .update(basePayload)
+        .eq('id', userId);
+      if (fallbackErr) {
+        console.error('Failed to update profile:', fallbackErr.message);
+        return { error: fallbackErr.message };
+      }
+    }
+  } else {
+    const { error } = await supabase
+      .from('profiles')
+      .insert({ id: userId, role: 'user', ...extendedPayload });
+    if (error) {
+      const { error: fallbackErr } = await supabase
+        .from('profiles')
+        .insert({ id: userId, role: 'user', ...basePayload });
+      if (fallbackErr) {
+        console.error('Failed to insert profile:', fallbackErr.message);
+        return { error: fallbackErr.message };
+      }
+    }
+  }
+
+  // Always mirror notes & home widget order into Supabase auth metadata so they
+  // survive logout/login even before optional columns are added to public.profiles.
+  if (data.notes !== undefined || data.homeWidgets !== undefined) {
+    const metaPatch: Record<string, unknown> = {};
+    if (data.notes !== undefined) metaPatch.clearpath_notes = data.notes;
+    if (data.homeWidgets !== undefined) {
+      metaPatch.clearpath_home_widgets = data.homeWidgets;
+    }
+    const { error: metaErr } = await supabase.auth.updateUser({
+      data: metaPatch,
+    });
+    if (metaErr) {
+      console.error('Failed to mirror notes/widgets in auth metadata:', metaErr.message);
+    }
+  }
+
+  const { error: missionErr } = await supabase.from('missions').upsert(
+    {
+      user_id: userId,
+      started: mission.started,
+      started_at: mission.startedAt ?? null,
+      initial_target: Math.round(mission.initialTarget),
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id' }
+  );
+  if (missionErr) {
+    console.error('Failed to sync mission:', missionErr.message);
+    return { error: missionErr.message };
+  }
+
+  const dates = new Set<string>([
+    ...mission.entries.map((e) => e.date),
+    ...Object.keys(mission.moods ?? {}),
+  ]);
+  if (dates.size > 0) {
+    const rows = Array.from(dates).map((date) => ({
+      user_id: userId,
+      log_date: date,
+      status: mission.entries.find((e) => e.date === date)?.status ?? null,
+      mood: mission.moods?.[date] ?? null,
+      updated_at: new Date().toISOString(),
+    }));
+    const { error: logErr } = await supabase
+      .from('daily_logs')
+      .upsert(rows, { onConflict: 'user_id,log_date' });
+    if (logErr) {
+      console.error('Failed to sync daily logs:', logErr.message);
+      return { error: logErr.message };
+    }
+  }
+  return {};
+}
+
+export async function syncDailyLogEntry(
+  userId: string,
+  logDate: string,
+  status: DayStatus | null,
+  mood: MoodOption | null
+): Promise<void> {
+  if (!supabase) return;
+
+  if (status === null && mood === null) {
+    await supabase
+      .from('daily_logs')
+      .delete()
+      .eq('user_id', userId)
+      .eq('log_date', logDate);
+    return;
+  }
+
+  await supabase.from('daily_logs').upsert(
+    {
+      user_id: userId,
+      log_date: logDate,
+      status,
+      mood,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id,log_date' }
+  );
+}
+
+export async function deleteCloudAccount(): Promise<{ error?: string }> {
+  if (!supabase) return {};
+  const { error } = await supabase.rpc('delete_my_account');
+  if (error) return { error: error.message };
+  await supabase.auth.signOut();
+  return {};
+}
+
+export async function fetchAllUsersForAdmin(): Promise<{
+  users: AdminUserSummary[];
+  error?: string;
+}> {
+  if (!supabase) return { users: [] };
+
+  const [profilesRes, missionsRes, logsRes] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('id, email, role, goal, created_at')
+      .order('created_at', { ascending: false }),
+    supabase.from('missions').select('user_id, started, started_at, initial_target'),
+    supabase.from('daily_logs').select('user_id, log_date, status, mood'),
+  ]);
+
+  if (profilesRes.error) {
+    return { users: [], error: profilesRes.error.message };
+  }
+
+  const profiles = (profilesRes.data ?? []) as Pick<
+    ProfileRow,
+    'id' | 'email' | 'role' | 'goal' | 'created_at'
+  >[];
+  const missions = (missionsRes.data ?? []) as MissionRow[];
+  const logs = (logsRes.data ?? []) as DailyLogRow[];
+
+  const missionByUser = new Map<string, MissionRow>();
+  for (const m of missions) missionByUser.set(m.user_id, m);
+
+  const logsByUser = new Map<string, DailyLogRow[]>();
+  for (const l of logs) {
+    const arr = logsByUser.get(l.user_id) ?? [];
+    arr.push(l);
+    logsByUser.set(l.user_id, arr);
+  }
+
+  const users: AdminUserSummary[] = profiles.map((p) => {
+    const m = missionByUser.get(p.id);
+    const userLogs = logsByUser.get(p.id) ?? [];
+    const { entries, moods } = logsToMissionParts(userLogs);
+    const computed = computeMissionStats({
+      started: m?.started ?? false,
+      startedAt: m?.started_at ?? undefined,
+      initialTarget: m?.initial_target ?? 300,
+      entries,
+      moods,
+    });
+
+    const lastLogDate = computed.sortedEntries[computed.sortedEntries.length - 1]?.date;
+
+    return {
+      id: p.id,
+      email: p.email,
+      role: p.role,
+      goal: p.goal ?? undefined,
+      initialTarget: m?.initial_target ?? 300,
+      started: m?.started ?? false,
+      cleanCount: computed.cleanCount,
+      currentStreak: computed.currentStreak,
+      remaining: computed.remaining,
+      lastLogDate,
+      createdAt: p.created_at,
+    };
+  });
+
+  return { users };
+}
+
+export async function adminUpdateUserTarget(
+  userId: string,
+  initialTarget: number
+): Promise<{ error?: string }> {
+  if (!supabase) return {};
+  const { error } = await supabase
+    .from('missions')
+    .update({
+      initial_target: initialTarget,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('user_id', userId);
+  return error ? { error: error.message } : {};
+}

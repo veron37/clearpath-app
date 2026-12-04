@@ -1,0 +1,69 @@
+export type GoalOption =
+  | 'Quit porn completely'
+  | 'Stop masturbation / lust habits'
+  | 'Cut back & build self-control'
+  | 'Just exploring';
+
+export type GenderOption = 'Male' | 'Female' | 'Non-binary' | 'Prefer not to say';
+export type ThemeMode = 'light' | 'dark';
+
+export interface OnboardingData {
+  goal?: GoalOption;
+  age?: number;
+  habitDurationLabel?: string;
+  habitYears?: number;
+  weeklyLabel?: string;
+  weeklyAvg?: number;
+  lastTime?: string;
+  peakTime?: string[];
+  triggers?: string[];
+  motivation?: string[];
+  // Profile & preferences
+  displayName?: string;
+  avatarDataUrl?: string;
+  gender?: GenderOption;
+  heightCm?: number;
+  weightKg?: number;
+  theme?: ThemeMode;
+  reminderTime?: string;
+  notes?: NoteItem[];
+  homeWidgets?: HomeWidgetId[];
+  signatureDataUrl?: string;
+  signedAt?: string;
+  createdAt?: string;
+}
+
+export type DayStatus = 'clean' | 'slip';
+export type MoodOption = 'Calm' | 'Okay' | 'Tense' | 'Low';
+export type NoteTag = 'Reflection' | 'Win' | 'Urge' | 'Trigger' | 'Workout';
+export type HomeWidgetId =
+  | 'journey'
+  | 'why'
+  | 'mood'
+  | 'guardrail'
+  | 'insights'
+  | 'workout'
+  | 'notes';
+
+export interface NoteItem {
+  id: string;
+  title: string;
+  body: string;
+  tag: NoteTag;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DayEntry {
+  date: string; // YYYY-MM-DD
+  status: DayStatus;
+}
+
+export interface MissionState {
+  started: boolean;
+  startedAt?: string; // YYYY-MM-DD
+  initialTarget: number;
+  entries: DayEntry[];
+  moods?: Record<string, MoodOption>; // YYYY-MM-DD -> MoodOption
+  skippedDates?: string[]; // YYYY-MM-DD explicitly skipped (0 pts, streak kept)
+}

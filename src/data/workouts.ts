@@ -1,0 +1,457 @@
+export type WorkoutEnvironment = 'gym' | 'home';
+export type WorkoutCategory = 'Strength' | 'Cardio' | 'Mobility' | 'Core';
+export type WorkoutLevel = 'Beginner' | 'Intermediate';
+
+export interface ExerciseGuide {
+  name: string;
+  focus: string;
+  setsReps: string;
+  rest: string;
+  durationSec: number;
+  restSec: number;
+  tip: string;
+}
+
+export interface PrepStep {
+  title: string;
+  subtitle: string;
+  icon: 'warmup' | 'gear' | 'form';
+}
+
+export interface WorkoutProgram {
+  id: string;
+  title: string;
+  environment: WorkoutEnvironment;
+  category: WorkoutCategory;
+  durationMin: number;
+  estimatedCalories: number;
+  equipmentLabel: string;
+  level: WorkoutLevel;
+  muscles: string[];
+  accent: 'forest' | 'sage' | 'slate' | 'amber';
+  iconKind: 'barbell' | 'dumbbell' | 'core' | 'cardio' | 'stretch' | 'kettlebell';
+  prepSteps: PrepStep[];
+  exercises: ExerciseGuide[];
+}
+
+export const WORKOUT_PROGRAMS: WorkoutProgram[] = [
+  {
+    id: 'full-body-home',
+    title: 'Full Body Burn',
+    environment: 'home',
+    category: 'Strength',
+    durationMin: 25,
+    estimatedCalories: 240,
+    equipmentLabel: 'Bodyweight, Towel',
+    level: 'Beginner',
+    muscles: ['Chest', 'Back', 'Legs', 'Core'],
+    accent: 'forest',
+    iconKind: 'kettlebell',
+    prepSteps: [
+      { title: 'Warm Up', subtitle: '3 min arm swings', icon: 'warmup' },
+      { title: 'Clear Space', subtitle: 'Mat or towel ready', icon: 'gear' },
+      { title: 'Steady Pace', subtitle: 'Control every rep', icon: 'form' },
+    ],
+    exercises: [
+      {
+        name: 'Standard Push-Ups',
+        focus: 'Chest & Triceps',
+        setsReps: '3 sets × 12 reps',
+        rest: '45s rest',
+        durationSec: 45,
+        restSec: 30,
+        tip: 'Lower for 2 full seconds until chest hovers an inch above the floor.',
+      },
+      {
+        name: 'Doorway Towel / Bed-Sheet Rows',
+        focus: 'Back & Biceps',
+        setsReps: '3 sets × 12 reps',
+        rest: '45s rest',
+        durationSec: 45,
+        restSec: 30,
+        tip: 'Lean back with a straight torso and pull shoulder blades together.',
+      },
+      {
+        name: 'Tempo Air Squats',
+        focus: 'Quads & Glutes',
+        setsReps: '3 sets × 15 reps',
+        rest: '45s rest',
+        durationSec: 50,
+        restSec: 30,
+        tip: 'Keep heels grounded and control the descent smoothly.',
+      },
+      {
+        name: 'Pike Shoulder Push-Ups',
+        focus: 'Shoulders',
+        setsReps: '3 sets × 8–10 reps',
+        rest: '45s rest',
+        durationSec: 45,
+        restSec: 30,
+        tip: 'Hike hips high into an inverted V and press steadily through palms.',
+      },
+      {
+        name: 'Forearm Plank',
+        focus: 'Core Stability',
+        setsReps: '3 sets × 45s hold',
+        rest: '30s rest',
+        durationSec: 45,
+        restSec: 20,
+        tip: 'Keep head, ribs, hips, and heels in one straight line.',
+      },
+    ],
+  },
+  {
+    id: 'back-biceps-gym',
+    title: 'Back & Biceps',
+    environment: 'gym',
+    category: 'Strength',
+    durationMin: 35,
+    estimatedCalories: 310,
+    equipmentLabel: 'Cable, EZ-Bar, Dumbbells',
+    level: 'Intermediate',
+    muscles: ['Back', 'Biceps', 'Rear Delts'],
+    accent: 'slate',
+    iconKind: 'barbell',
+    prepSteps: [
+      { title: 'Warm Up', subtitle: '4 min band pulls', icon: 'warmup' },
+      { title: 'Pick Weights', subtitle: 'Moderate curl bar', icon: 'gear' },
+      { title: 'Pull Elbows', subtitle: 'Chest tall on rows', icon: 'form' },
+    ],
+    exercises: [
+      {
+        name: 'Lat Pulldown',
+        focus: 'Lats & Upper Back',
+        setsReps: '4 sets × 10–12 reps',
+        rest: '60s rest',
+        durationSec: 60,
+        restSec: 45,
+        tip: 'Pull elbows down toward your pockets; squeeze shoulder blades at the bottom.',
+      },
+      {
+        name: 'Seated Cable Row',
+        focus: 'Mid-Back & Rhomboids',
+        setsReps: '3 sets × 12 reps',
+        rest: '60s rest',
+        durationSec: 55,
+        restSec: 45,
+        tip: 'Keep chest tall and pause 1 second when the handle meets lower ribs.',
+      },
+      {
+        name: 'Standing EZ-Bar Curl',
+        focus: 'Biceps',
+        setsReps: '3 sets × 10–12 reps',
+        rest: '45s rest',
+        durationSec: 50,
+        restSec: 40,
+        tip: 'Keep elbows pinned beside your ribs—no lower-back swinging.',
+      },
+      {
+        name: 'Hammer Dumbbell Curls',
+        focus: 'Brachialis & Forearms',
+        setsReps: '3 sets × 12 reps',
+        rest: '45s rest',
+        durationSec: 50,
+        restSec: 40,
+        tip: 'Keep palms facing each other and lower under control.',
+      },
+      {
+        name: 'Face Pulls',
+        focus: 'Posture & Rear Delts',
+        setsReps: '3 sets × 15 reps',
+        rest: '45s rest',
+        durationSec: 45,
+        restSec: 30,
+        tip: 'Pull rope toward forehead with thumbs pointing back.',
+      },
+    ],
+  },
+  {
+    id: 'chest-triceps-gym',
+    title: 'Chest & Triceps',
+    environment: 'gym',
+    category: 'Strength',
+    durationMin: 35,
+    estimatedCalories: 300,
+    equipmentLabel: 'Dumbbells, Bench, Cable',
+    level: 'Intermediate',
+    muscles: ['Chest', 'Triceps', 'Shoulders'],
+    accent: 'forest',
+    iconKind: 'dumbbell',
+    prepSteps: [
+      { title: 'Warm Up', subtitle: '4 min shoulder circles', icon: 'warmup' },
+      { title: 'Adjust Bench', subtitle: '30° incline setup', icon: 'gear' },
+      { title: 'Tuck Elbows', subtitle: '45° safe press arc', icon: 'form' },
+    ],
+    exercises: [
+      {
+        name: 'Incline Dumbbell Press',
+        focus: 'Upper Chest',
+        setsReps: '4 sets × 8–10 reps',
+        rest: '60s rest',
+        durationSec: 60,
+        restSec: 45,
+        tip: 'Set bench to 30°, tuck elbows ~45°, and press smoothly.',
+      },
+      {
+        name: 'Flat Machine or Barbell Press',
+        focus: 'Mid Chest',
+        setsReps: '3 sets × 10 reps',
+        rest: '60s rest',
+        durationSec: 60,
+        restSec: 45,
+        tip: 'Plant feet firmly and keep shoulder blades pinched onto the pad.',
+      },
+      {
+        name: 'Cable Chest Fly',
+        focus: 'Inner & Outer Pecs',
+        setsReps: '3 sets × 12–15 reps',
+        rest: '45s rest',
+        durationSec: 50,
+        restSec: 35,
+        tip: 'Keep a slight bend in elbows as if hugging a wide tree.',
+      },
+      {
+        name: 'Rope Cable Pushdowns',
+        focus: 'Triceps',
+        setsReps: '4 sets × 12–15 reps',
+        rest: '45s rest',
+        durationSec: 50,
+        restSec: 35,
+        tip: 'Spread rope ends apart at the bottom while locking upper arms beside ribs.',
+      },
+      {
+        name: 'Overhead Tricep Extension',
+        focus: 'Triceps Long Head',
+        setsReps: '3 sets × 10–12 reps',
+        rest: '45s rest',
+        durationSec: 45,
+        restSec: 30,
+        tip: 'Keep elbows pointing forward for a deep stretch overhead.',
+      },
+    ],
+  },
+  {
+    id: 'core-abs-home',
+    title: 'Core & Abs',
+    environment: 'home',
+    category: 'Core',
+    durationMin: 15,
+    estimatedCalories: 140,
+    equipmentLabel: 'Floor Mat (No Equipment)',
+    level: 'Intermediate',
+    muscles: ['Abs', 'Obliques', 'Lower Back'],
+    accent: 'sage',
+    iconKind: 'core',
+    prepSteps: [
+      { title: 'Warm Up', subtitle: '2 min torso twists', icon: 'warmup' },
+      { title: 'Floor Mat', subtitle: 'Flat comfortable spot', icon: 'gear' },
+      { title: 'Brace Core', subtitle: 'Exhale on effort', icon: 'form' },
+    ],
+    exercises: [
+      {
+        name: 'Dead Bug Hold',
+        focus: 'Deep Core Stabilization',
+        setsReps: '3 sets × 10 each side',
+        rest: '30s rest',
+        durationSec: 45,
+        restSec: 25,
+        tip: 'Press lower back gently against the floor while extending opposite arm and leg.',
+      },
+      {
+        name: 'Slow Bicycle Crunches',
+        focus: 'Obliques & Upper Abs',
+        setsReps: '3 sets × 20 total',
+        rest: '30s rest',
+        durationSec: 45,
+        restSec: 25,
+        tip: 'Rotate opposite shoulder toward knee without pulling on your neck.',
+      },
+      {
+        name: 'Lying Leg Raises',
+        focus: 'Lower Abs',
+        setsReps: '3 sets × 12–15 reps',
+        rest: '30s rest',
+        durationSec: 45,
+        restSec: 25,
+        tip: 'Lower legs slowly without letting your lower back arch.',
+      },
+      {
+        name: 'Forearm Side Plank',
+        focus: 'Obliques & Posture',
+        setsReps: '2 sets × 30s each',
+        rest: '30s rest',
+        durationSec: 60,
+        restSec: 20,
+        tip: 'Stack hips cleanly and keep top shoulder pulled back.',
+      },
+    ],
+  },
+  {
+    id: 'hiit-cardio-home',
+    title: 'HIIT Cardio Reset',
+    environment: 'home',
+    category: 'Cardio',
+    durationMin: 20,
+    estimatedCalories: 260,
+    equipmentLabel: 'None (Bodyweight)',
+    level: 'Beginner',
+    muscles: ['Heart', 'Legs', 'Core'],
+    accent: 'amber',
+    iconKind: 'cardio',
+    prepSteps: [
+      { title: 'Warm Up', subtitle: '2 min light march', icon: 'warmup' },
+      { title: 'Water Nearby', subtitle: 'Keep bottle handy', icon: 'gear' },
+      { title: 'Soft Landings', subtitle: 'Stay light on feet', icon: 'form' },
+    ],
+    exercises: [
+      {
+        name: 'Jumping Jacks Warm-Up',
+        focus: 'Full Body Circulation',
+        setsReps: '3 sets × 45s',
+        rest: '25s rest',
+        durationSec: 45,
+        restSec: 25,
+        tip: 'Land softly on the balls of your feet to keep rhythm steady.',
+      },
+      {
+        name: 'Mountain Climbers',
+        focus: 'Core + Urge Burner',
+        setsReps: '4 sets × 30s',
+        rest: '25s rest',
+        durationSec: 35,
+        restSec: 25,
+        tip: 'Fast bursts immediately clear restless late-night energy.',
+      },
+      {
+        name: 'High Knees March / Sprint',
+        focus: 'Cardio Endurance',
+        setsReps: '3 sets × 30s',
+        rest: '25s rest',
+        durationSec: 35,
+        restSec: 25,
+        tip: 'Drive knees up cleanly and swing bent arms in rhythm.',
+      },
+      {
+        name: 'Shadowboxing Intervals',
+        focus: 'Shoulders & Stress Release',
+        setsReps: '3 sets × 45s',
+        rest: '25s rest',
+        durationSec: 45,
+        restSec: 20,
+        tip: 'Keep feet light and exhale sharply on every punch.',
+      },
+    ],
+  },
+  {
+    id: 'legs-shoulders-home',
+    title: 'Legs & Arms (No Gym)',
+    environment: 'home',
+    category: 'Strength',
+    durationMin: 25,
+    estimatedCalories: 230,
+    equipmentLabel: 'Backpack, Chair / Bed',
+    level: 'Beginner',
+    muscles: ['Legs', 'Biceps', 'Triceps', 'Shoulders'],
+    accent: 'slate',
+    iconKind: 'dumbbell',
+    prepSteps: [
+      { title: 'Warm Up', subtitle: '3 min leg swings', icon: 'warmup' },
+      { title: 'Pack Bag', subtitle: 'Books for weight', icon: 'gear' },
+      { title: 'Full Range', subtitle: 'Slow 3s lowering', icon: 'form' },
+    ],
+    exercises: [
+      {
+        name: 'Bulgarian Split Squats',
+        focus: 'Quads & Glutes',
+        setsReps: '3 sets × 10 each leg',
+        rest: '45s rest',
+        durationSec: 60,
+        restSec: 35,
+        tip: 'Rest back foot on a chair or bed edge and drop smoothly.',
+      },
+      {
+        name: 'Diamond / Close-Grip Push-Ups',
+        focus: 'Triceps & Chest',
+        setsReps: '3 sets × 10 reps',
+        rest: '45s rest',
+        durationSec: 45,
+        restSec: 30,
+        tip: 'Keep elbows tucked right along your sides.',
+      },
+      {
+        name: 'Loaded Backpack Curls',
+        focus: 'Biceps',
+        setsReps: '3 sets × 12 reps',
+        rest: '45s rest',
+        durationSec: 45,
+        restSec: 30,
+        tip: 'Lower the backpack over 3 seconds for real muscle tension.',
+      },
+      {
+        name: 'Water-Bottle Lateral Raises',
+        focus: 'Shoulders',
+        setsReps: '3 sets × 15 reps',
+        rest: '30s rest',
+        durationSec: 45,
+        restSec: 25,
+        tip: 'Pause 1 second at shoulder height with soft elbows.',
+      },
+    ],
+  },
+  {
+    id: 'calm-mobility-yoga',
+    title: 'Evening Mobility & Stretch',
+    environment: 'home',
+    category: 'Mobility',
+    durationMin: 12,
+    estimatedCalories: 90,
+    equipmentLabel: 'Floor Mat (No Equipment)',
+    level: 'Beginner',
+    muscles: ['Back', 'Hips', 'Shoulders'],
+    accent: 'sage',
+    iconKind: 'stretch',
+    prepSteps: [
+      { title: 'Warm Up', subtitle: '3 deep belly breaths', icon: 'warmup' },
+      { title: 'Quiet Spot', subtitle: 'Mat or carpet area', icon: 'gear' },
+      { title: 'Slow Tempo', subtitle: 'Relax tight spots', icon: 'form' },
+    ],
+    exercises: [
+      {
+        name: 'Cat-Cow Spine Flow',
+        focus: 'Upper & Lower Back',
+        setsReps: '2 sets × 10 slow breaths',
+        rest: '15s rest',
+        durationSec: 50,
+        restSec: 15,
+        tip: 'Inhale looking gently forward, exhale rounding your spine upward.',
+      },
+      {
+        name: 'Child’s Pose Shoulder Stretch',
+        focus: 'Lats & Stress Calm',
+        setsReps: '2 sets × 45s hold',
+        rest: '15s rest',
+        durationSec: 60,
+        restSec: 15,
+        tip: 'Walk fingertips forward and let your forehead relax onto the floor.',
+      },
+      {
+        name: 'Deep Hip Flexor Lunge',
+        focus: 'Hips & Posture',
+        setsReps: '2 sets × 40s each side',
+        rest: '15s rest',
+        durationSec: 60,
+        restSec: 15,
+        tip: 'Gently tuck hips forward after long hours sitting at a desk.',
+      },
+      {
+        name: 'Box Breathing Finisher',
+        focus: 'Nervous System Reset',
+        setsReps: '4 rounds × 4-4-4-4s',
+        rest: 'Done',
+        durationSec: 60,
+        restSec: 0,
+        tip: 'Calms the mind before bed so late-night scrolling urges fade.',
+      },
+    ],
+  },
+];
