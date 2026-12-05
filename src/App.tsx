@@ -25,6 +25,7 @@ import {
 import type {
   DayStatus,
   GoalOption,
+  HealthDailyEntry,
   MissionState,
   MoodOption,
   OnboardingData,
@@ -118,6 +119,21 @@ function mergeOnboardingWithLocal(
         }
       : undefined;
 
+  let mergedHealthLogs = cloud.healthLogs ?? local.healthLogs;
+  if (cloud.healthLogs && local.healthLogs) {
+    const combined: Record<string, HealthDailyEntry> = { ...local.healthLogs };
+    for (const [dateKey, cloudEntry] of Object.entries(cloud.healthLogs)) {
+      const localEntry = combined[dateKey];
+      if (
+        !localEntry ||
+        (cloudEntry.syncedAt ?? '') >= (localEntry.syncedAt ?? '')
+      ) {
+        combined[dateKey] = cloudEntry;
+      }
+    }
+    mergedHealthLogs = combined;
+  }
+
   let mergedWeightLogs = cloud.weightLogs ?? local.weightLogs;
   if (cloud.weightLogs && local.weightLogs) {
     const byDate = new Map<string, number>();
@@ -137,12 +153,102 @@ function mergeOnboardingWithLocal(
     fitnessLogs: mergedFitnessLogs,
     waterLogs: mergedWaterLogs,
     weightLogs: mergedWeightLogs,
+    healthLogs: mergedHealthLogs,
     signatureDataUrl: cloud.signatureDataUrl ?? local.signatureDataUrl,
     signedAt: cloud.signedAt ?? local.signedAt,
   };
 }
 
+function parseHealthNumber(raw: string | null): number | undefined {
+  if (!raw) return undefined;
+  const cleaned = raw.replace(/,/g, '').replace(/[^\d.]/g, '');
+  if (!cleaned) return undefined;
+  const num = parseFloat(cleaned);
+  return Number.isFinite(num) && num >= 0 ? num : undefined;
+}
+
+function consumeAppleHealthQueryParams(): string | null {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const rawSteps = params.get('health_steps');
+  const rawBurn = params.get('health_burn');
+  const rawWeight = params.get('health_weight');
+  if (rawSteps === null && rawBurn === null && rawWeight === null) {
+    return null;
+  }
+
+  const steps = parseHealthNumber(rawSteps);
+  const burn = parseHealthNumber(rawBurn);
+  const weight = parseHealthNumber(rawWeight);
+
+  const today = getTodayKey();
+  const current = loadOnboardingData();
+  const nextHealthLogs: Record<string, HealthDailyEntry> = {
+    ...(current.healthLogs ?? {}),
+  };
+  const prevToday = nextHealthLogs[today] ?? {};
+  const nextEntry: HealthDailyEntry = {
+    steps: steps !== undefined ? Math.round(steps) : prevToday.steps,
+    activeCalories:
+      burn !== undefined ? Math.round(burn) : prevToday.activeCalories,
+    syncedAt: new Date().toISOString(),
+  };
+  nextHealthLogs[today] = nextEntry;
+
+  const patch: Partial<OnboardingData> = {
+    healthLogs: Object.fromEntries(
+      Object.entries(nextHealthLogs)
+        .sort(([a], [b]) => b.localeCompare(a))
+        .slice(0, 365)
+    ),
+  };
+
+  if (weight !== undefined && weight >= 30 && weight <= 250) {
+    const roundedWeight = Math.round(weight * 10) / 10;
+    const withoutToday = (current.weightLogs ?? []).filter(
+      (w) => w.date !== today
+    );
+    const nextWeights = [
+      ...withoutToday,
+      { date: today, weightKg: roundedWeight },
+    ]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-60);
+    patch.weightLogs = nextWeights;
+    patch.weightKg = roundedWeight;
+  }
+
+  saveOnboardingData(patch);
+  params.delete('health_steps');
+  params.delete('health_burn');
+  params.delete('health_weight');
+  const remaining = params.toString();
+  const nextUrl =
+    window.location.pathname +
+    (remaining ? `?${remaining}` : '') +
+    window.location.hash;
+  window.history.replaceState(null, '', nextUrl);
+
+  const parts: string[] = [];
+  if (nextEntry.steps !== undefined) {
+    parts.push(`${nextEntry.steps.toLocaleString()} steps`);
+  }
+  if (nextEntry.activeCalories !== undefined) {
+    parts.push(`${nextEntry.activeCalories.toLocaleString()} kcal burned`);
+  }
+  if (patch.weightKg !== undefined) {
+    parts.push(`${patch.weightKg} kg`);
+  }
+  return parts.length > 0
+    ? `Synced from Apple Health: ${parts.join(' · ')}`
+    : 'Apple Health sync checked (no values passed).';
+}
+
 export function App() {
+  const [healthSyncBanner, setHealthSyncBanner] = useState<string | null>(() =>
+    consumeAppleHealthQueryParams()
+  );
+
   const [data, setData] = useState<OnboardingData>(() => {
     const loaded = loadOnboardingData();
     return { age: 22, ...loaded };
@@ -152,7 +258,9 @@ export function App() {
   const [screen, setScreen] = useState<ScreenId>(() => {
     if (isAdminUrl()) return 'admin';
     if (isPasswordRecoveryActive()) return 'auth';
-    if (loadMissionState().started) return loadSavedTab();
+    if (loadMissionState().started) {
+      return healthSyncBanner ? 'workout' : loadSavedTab();
+    }
     return 'welcome';
   });
 
@@ -175,6 +283,7 @@ export function App() {
   );
   const screenRef = useRef<ScreenId>(screen);
   const hydratedUserIdRef = useRef<string | null>(null);
+  const pendingHealthCloudSyncRef = useRef<boolean>(Boolean(healthSyncBanner));
 
   useEffect(() => {
     screenRef.current = screen;
@@ -256,6 +365,15 @@ export function App() {
         if (mergedBundleData.theme) {
           setTheme(mergedBundleData.theme);
         }
+        if (pendingHealthCloudSyncRef.current) {
+          pendingHealthCloudSyncRef.current = false;
+          void syncProfileAndMission(
+            user.id,
+            email,
+            mergedBundleData,
+            bundle.mission
+          );
+        }
       } else if (
         mergedBundleData.theme ||
         mergedBundleData.notes ||
@@ -263,7 +381,8 @@ export function App() {
         mergedBundleData.fitness ||
         mergedBundleData.fitnessLogs ||
         mergedBundleData.waterLogs ||
-        mergedBundleData.weightLogs
+        mergedBundleData.weightLogs ||
+        mergedBundleData.healthLogs
       ) {
         const updatedExtra = saveOnboardingData({
           ...(mergedBundleData.theme ? { theme: mergedBundleData.theme } : {}),
@@ -282,6 +401,9 @@ export function App() {
             : {}),
           ...(mergedBundleData.weightLogs
             ? { weightLogs: mergedBundleData.weightLogs }
+            : {}),
+          ...(mergedBundleData.healthLogs
+            ? { healthLogs: mergedBundleData.healthLogs }
             : {}),
         });
         setData((prev) => ({ ...prev, ...updatedExtra }));
@@ -449,6 +571,7 @@ export function App() {
           'fitnessLogs',
           'waterLogs',
           'weightLogs',
+          'healthLogs',
         ]);
         const isMetadataOnly =
           patchKeys.length > 0 &&
@@ -630,16 +753,18 @@ export function App() {
           if (mergedBundleData.theme) {
             setTheme(mergedBundleData.theme);
           }
-          // If local had unsynced meals/water/weight before login, push them cleanly to cloud now
+          // If local had unsynced meals/water/weight/health before login, push them cleanly to cloud now
           if (
             (existingLocal.fitnessLogs && !bundle.data.fitnessLogs) ||
             (existingLocal.waterLogs && !bundle.data.waterLogs) ||
-            (existingLocal.weightLogs && !bundle.data.weightLogs)
+            (existingLocal.weightLogs && !bundle.data.weightLogs) ||
+            existingLocal.healthLogs
           ) {
             void syncUserMetadata({
               fitnessLogs: mergedBundleData.fitnessLogs,
               waterLogs: mergedBundleData.waterLogs,
               weightLogs: mergedBundleData.weightLogs,
+              healthLogs: mergedBundleData.healthLogs,
             });
           }
         }
@@ -1102,7 +1227,12 @@ export function App() {
         )}
 
         {screen === 'workout' && (
-          <FitnessScreen data={data} onSaveProfile={handleSaveProfile} />
+          <FitnessScreen
+            data={data}
+            onSaveProfile={handleSaveProfile}
+            healthSyncBanner={healthSyncBanner}
+            onDismissHealthBanner={() => setHealthSyncBanner(null)}
+          />
         )}
 
         {screen === 'notes' && (

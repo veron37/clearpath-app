@@ -6442,3 +6442,119 @@ body {
   font-size: 12px;
   color: rgba(255, 255, 255, 0.82);
 }
+
+/* Apple Health Shortcut Sync Strip & Setup Modal */
+.fitness-health-toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-selected);
+  border: 1px solid var(--green-sage-soft);
+  color: var(--green-deep);
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.fitness-health-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  margin-bottom: 12px;
+}
+
+.fitness-health-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fitness-health-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.fitness-health-heart {
+  color: #e05260;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.fitness-health-meta {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.fitness-health-meta strong {
+  color: var(--text-main);
+}
+
+.fitness-health-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.fitness-health-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fitness-health-step {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.fitness-health-step strong {
+  color: var(--text-main);
+  font-size: 13px;
+}
+
+.fitness-health-step b {
+  color: var(--text-main);
+}
+
+.fitness-url-box {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+}
+
+.fitness-url-box code {
+  font-size: 11px;
+  color: var(--text-main);
+  word-break: break-all;
+}
+
+:root[data-theme='dark'] .fitness-health-toast {
+  color: #9adab0;
+}

@@ -40,6 +40,12 @@ export interface WeightLogEntry {
   weightKg: number;
 }
 
+export interface HealthDailyEntry {
+  steps?: number;
+  activeCalories?: number;
+  syncedAt?: string;
+}
+
 export interface OnboardingData {
   goal?: GoalOption;
   age?: number;
@@ -65,6 +71,7 @@ export interface OnboardingData {
   fitnessLogs?: Record<string, MealLogItem[]>; // YYYY-MM-DD -> logged meals
   waterLogs?: Record<string, number>; // YYYY-MM-DD -> ml drank
   weightLogs?: WeightLogEntry[];
+  healthLogs?: Record<string, HealthDailyEntry>; // YYYY-MM-DD -> Apple Health Shortcut sync
   signatureDataUrl?: string;
   signedAt?: string;
   createdAt?: string;

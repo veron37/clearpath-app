@@ -31,6 +31,8 @@ import {
 interface FitnessScreenProps {
   data: OnboardingData;
   onSaveProfile: (patch: Partial<OnboardingData>) => Promise<void>;
+  healthSyncBanner?: string | null;
+  onDismissHealthBanner?: () => void;
 }
 
 type HubTab = 'tracker' | 'diet';
@@ -90,7 +92,12 @@ function formatDateBarLabel(dateKey: string, todayKey: string): string {
 
 const CALENDAR_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
+export function FitnessScreen({
+  data,
+  onSaveProfile,
+  healthSyncBanner,
+  onDismissHealthBanner,
+}: FitnessScreenProps) {
   const todayKey = getTodayKey();
   const existingFitness = data.fitness;
   const isSetupComplete = Boolean(existingFitness?.setupDone);
@@ -171,6 +178,10 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
     String(data.weightKg ?? 70)
   );
   const [weightSavedBanner, setWeightSavedBanner] = useState(false);
+
+  // Apple Health Shortcut guide modal state
+  const [healthGuideOpen, setHealthGuideOpen] = useState(false);
+  const [copiedHealthUrl, setCopiedHealthUrl] = useState(false);
 
   const autoCapturedFields = useMemo(() => {
     const captured: string[] = [];
@@ -1038,6 +1049,24 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
     const id = window.setTimeout(() => setWeightSavedBanner(false), 1800);
     return () => window.clearTimeout(id);
   }, [weightSavedBanner]);
+
+  const selectedHealth = data.healthLogs?.[selectedDateKey];
+
+  const handleRunSampleHealthSync = async () => {
+    const currentHealth = { ...(data.healthLogs ?? {}) };
+    currentHealth[selectedDateKey] = {
+      steps: 6500,
+      activeCalories: 280,
+      syncedAt: new Date().toISOString(),
+    };
+    const trimmed = Object.fromEntries(
+      Object.entries(currentHealth)
+        .sort(([a], [b]) => b.localeCompare(a))
+        .slice(0, 365)
+    );
+    await onSaveProfile({ healthLogs: trimmed });
+    setHealthGuideOpen(false);
+  };
   const isViewingToday = selectedDateKey === todayKey;
   const selectedShortDate = parseDateKey(selectedDateKey).toLocaleDateString(
     'en-US',
@@ -1450,6 +1479,88 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
           <span>BMR {targets.bmr} kcal</span>
           <span>Carbs ~{targets.carbsGrams}g</span>
           <span>Fats ~{targets.fatGrams}g</span>
+        </div>
+      </div>
+
+      {healthSyncBanner && (
+        <div className="fitness-health-toast" role="status">
+          <span>{healthSyncBanner}</span>
+          {onDismissHealthBanner && (
+            <button
+              type="button"
+              className="fitness-remove-btn"
+              aria-label="Dismiss health sync message"
+              onClick={onDismissHealthBanner}
+            >
+              ✕
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Apple Health Shortcut Sync Strip */}
+      <div className="fitness-health-strip">
+        <div className="fitness-health-info">
+          <div className="fitness-health-title">
+            <span className="fitness-health-heart" aria-hidden="true">
+              ♥
+            </span>
+            <span>Apple Health</span>
+          </div>
+          <div className="fitness-health-meta">
+            {selectedHealth &&
+            (selectedHealth.steps !== undefined ||
+              selectedHealth.activeCalories !== undefined) ? (
+              <>
+                {selectedHealth.steps !== undefined && (
+                  <span>
+                    <strong>{selectedHealth.steps.toLocaleString()}</strong> steps
+                  </span>
+                )}
+                {selectedHealth.steps !== undefined &&
+                  selectedHealth.activeCalories !== undefined && (
+                    <span> · </span>
+                  )}
+                {selectedHealth.activeCalories !== undefined && (
+                  <span>
+                    <strong>
+                      {selectedHealth.activeCalories.toLocaleString()}
+                    </strong>{' '}
+                    kcal burned
+                  </span>
+                )}
+              </>
+            ) : (
+              <span>
+                {isViewingToday
+                  ? 'Link iPhone Shortcuts to sync steps & burned kcal'
+                  : `No Apple Health data synced for ${selectedShortDate}`}
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="fitness-health-actions">
+          <a
+            href="shortcuts://run-shortcut?name=ClearPath%20Health%20Sync"
+            className="fitness-add-btn"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              textDecoration: 'none',
+            }}
+          >
+            Sync
+          </a>
+          <button
+            type="button"
+            className="fitness-repeat-btn"
+            onClick={() => {
+              setCopiedHealthUrl(false);
+              setHealthGuideOpen(true);
+            }}
+          >
+            Setup
+          </button>
         </div>
       </div>
 
@@ -2319,6 +2430,118 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
                     Delete
                   </button>
                 </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Apple Health Shortcut Setup Modal */}
+      {healthGuideOpen && (() => {
+        const origin =
+          typeof window !== 'undefined'
+            ? window.location.origin
+            : 'https://clearpath-app-mauve.vercel.app';
+        const shortcutUrlTemplate = `${origin}/?health_steps=&health_burn=&health_weight=`;
+
+        return (
+          <div
+            className="modal-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Apple Health Shortcut Setup"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setHealthGuideOpen(false);
+            }}
+          >
+            <div className="modal-card fitness-modal-card">
+              <div className="fitness-modal-head">
+                <div>
+                  <h3 className="q-title" style={{ fontSize: '20px', marginBottom: '2px' }}>
+                    Sync Apple Health (iPhone)
+                  </h3>
+                  <p className="fitness-modal-sub">
+                    Takes 2 minutes once using Apple&apos;s free Shortcuts app
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="fitness-remove-btn"
+                  aria-label="Close Apple Health setup"
+                  onClick={() => setHealthGuideOpen(false)}
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="fitness-health-steps">
+                <div className="fitness-health-step">
+                  <strong>1. Create Shortcut</strong>
+                  <span>
+                    Open the iPhone <b>Shortcuts</b> app → tap <b>+</b> → rename it
+                    exactly to <b>ClearPath Health Sync</b>.
+                  </span>
+                </div>
+                <div className="fitness-health-step">
+                  <strong>2. Read Apple Health (3 actions)</strong>
+                  <span>
+                    Add <b>Find Health Samples</b> for:
+                    <br />• <b>Steps</b> (Start Date: Today → <b>Calculate Statistics → Sum</b>)
+                    <br />• <b>Active Energy</b> (Start Date: Today → <b>Calculate Statistics → Sum</b>)
+                    <br />• <b>Weight</b> (Sort: Start Date Latest First, Limit: 1)
+                  </span>
+                </div>
+                <div className="fitness-health-step">
+                  <strong>3. Build URL &amp; Open</strong>
+                  <span>
+                    Add the <b>URL</b> action, paste this base URL, and insert each
+                    variable right after its <code>=</code> sign, then add{' '}
+                    <b>Open URLs</b>:
+                  </span>
+                  <div className="fitness-url-box">
+                    <code>{shortcutUrlTemplate}</code>
+                    <button
+                      type="button"
+                      className="fitness-add-btn"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(shortcutUrlTemplate);
+                        setCopiedHealthUrl(true);
+                      }}
+                    >
+                      {copiedHealthUrl ? 'Copied ✓' : 'Copy'}
+                    </button>
+                  </div>
+                </div>
+                <div className="fitness-health-step">
+                  <strong>4. Tap Sync (or Automate Daily)</strong>
+                  <span>
+                    Tapping <b>Sync</b> in ClearPath runs the shortcut and brings your
+                    Steps, Burned kcal &amp; Weight right back here. (Optional: add a daily
+                    time automation in Shortcuts → Automation.)
+                  </span>
+                </div>
+              </div>
+
+              <div className="fitness-modal-actions">
+                <a
+                  href="shortcuts://run-shortcut?name=ClearPath%20Health%20Sync"
+                  className="cta"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    textDecoration: 'none',
+                  }}
+                >
+                  Run Shortcut
+                </a>
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  onClick={handleRunSampleHealthSync}
+                >
+                  Test Demo
+                </button>
               </div>
             </div>
           </div>

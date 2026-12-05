@@ -5,6 +5,7 @@ import type {
   FitnessProfile,
   GenderOption,
   GoalOption,
+  HealthDailyEntry,
   HomeWidgetId,
   MealLogItem,
   MissionState,
@@ -140,6 +141,8 @@ export async function fetchUserBundle(
     ?.clearpath_water_logs as Record<string, number> | undefined;
   const metaWeightLogs = userAuthRes.data.user?.user_metadata
     ?.clearpath_weight_logs as WeightLogEntry[] | undefined;
+  const metaHealthLogs = userAuthRes.data.user?.user_metadata
+    ?.clearpath_health_logs as Record<string, HealthDailyEntry> | undefined;
   const metaTheme = userAuthRes.data.user?.user_metadata?.clearpath_theme as
     | ThemeMode
     | undefined;
@@ -164,6 +167,10 @@ export async function fetchUserBundle(
   const resolvedWeightLogs = Array.isArray(metaWeightLogs)
     ? metaWeightLogs
     : undefined;
+  const resolvedHealthLogs =
+    metaHealthLogs && typeof metaHealthLogs === 'object'
+      ? metaHealthLogs
+      : undefined;
   const resolvedTheme =
     metaTheme === 'light' || metaTheme === 'dark'
       ? metaTheme
@@ -194,6 +201,7 @@ export async function fetchUserBundle(
         fitnessLogs: resolvedFitnessLogs,
         waterLogs: resolvedWaterLogs,
         weightLogs: resolvedWeightLogs,
+        healthLogs: resolvedHealthLogs,
         signatureDataUrl: profile.signature_data_url ?? undefined,
         signedAt: profile.signed_at ?? undefined,
         createdAt: profile.created_at,
@@ -207,6 +215,7 @@ export async function fetchUserBundle(
         fitnessLogs: resolvedFitnessLogs,
         waterLogs: resolvedWaterLogs,
         weightLogs: resolvedWeightLogs,
+        healthLogs: resolvedHealthLogs,
       };
 
   const mission: MissionState = missionRow
@@ -255,6 +264,12 @@ function buildMetadataPatch(data: Partial<OnboardingData>): Record<string, unkno
       .slice()
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(-30);
+  }
+  if (data.healthLogs !== undefined) {
+    const recentHealth = Object.entries(data.healthLogs)
+      .sort(([a], [b]) => b.localeCompare(a))
+      .slice(0, 14);
+    metaPatch.clearpath_health_logs = Object.fromEntries(recentHealth);
   }
   return metaPatch;
 }
