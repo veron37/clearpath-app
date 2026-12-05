@@ -5594,9 +5594,429 @@ body {
 
 .fitness-hero-top {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+/* Image-2 Calorie Hero Block + Carbs/Fats Segmented Bar */
+.fitness-cal-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fitness-cal-hero-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fitness-cal-hero-left {
+  min-width: 0;
+}
+
+.fitness-cal-hero-big {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: clamp(34px, 8.5vw, 42px);
+  font-weight: 700;
+  line-height: 0.98;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.fitness-cal-hero-big.over {
+  color: #ffd19b;
+}
+
+.fitness-cal-hero-sub {
+  margin-top: 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.82);
+  font-variant-numeric: tabular-nums;
+}
+
+.fitness-cal-hero-right {
+  text-align: right;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.fitness-cal-maint {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
+  font-variant-numeric: tabular-nums;
+}
+
+.fitness-cal-delta {
+  font-size: 13px;
+  font-weight: 700;
+  color: #9adab0;
+  font-variant-numeric: tabular-nums;
+}
+
+.fitness-cal-track {
+  height: 7px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.fitness-cal-fill {
+  background: #ffffff;
+}
+
+.fitness-cal-fill.over {
+  background: #ffd19b;
+}
+
+/* 2-Column Protein & Water Frosted Sub-Cards */
+.fitness-hero-dual {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fitness-dual-card {
+  padding: 11px 12px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fitness-dual-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.fitness-dual-icon {
+  flex: none;
+}
+
+.fitness-dual-icon-protein {
+  color: #f3b562;
+}
+
+.fitness-dual-icon-water {
+  color: #79cbf8;
+}
+
+.fitness-dual-val {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.fitness-dual-val strong {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #ffffff;
+}
+
+.fitness-dual-val span {
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.fitness-dual-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.fitness-dual-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.fitness-dual-protein {
+  background: #f3b562;
+}
+
+.fitness-dual-water {
+  background: #79cbf8;
+}
+
+.fitness-dual-foot {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.78);
+  font-variant-numeric: tabular-nums;
+}
+
+.fitness-dual-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+  padding-top: 1px;
+}
+
+.fitness-dual-actions .fitness-water-chip {
+  height: 25px;
+  padding: 0 9px;
+  font-size: 11.5px;
+}
+
+/* Single Shared Apple Health Header + Collapsible Health & Stats Drawer */
+.fitness-hero-health {
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fitness-hero-health-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fitness-hero-health-title-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: #ffffff;
+  font: 700 13.5px/1.2 'DM Sans', system-ui, sans-serif;
+  cursor: pointer;
+  min-width: 0;
+  text-align: left;
+  outline: none;
+}
+
+.fitness-hero-health-title-btn:focus-visible {
+  box-shadow: 0 0 0 2px rgba(154, 218, 176, 0.45);
+  border-radius: 6px;
+}
+
+.fitness-hero-health-title-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fitness-hero-health-time {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
+  font-variant-numeric: tabular-nums;
+}
+
+.fitness-hero-health-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.fitness-hero-expand-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+  outline: none;
+  transition: background 0.15s;
+}
+
+.fitness-hero-expand-btn:hover,
+.fitness-hero-expand-btn.open {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.fitness-hero-expand-btn:focus-visible {
+  box-shadow: 0 0 0 2px rgba(154, 218, 176, 0.45);
+}
+
+.fitness-hero-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fitness-hero-sync-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: #9adab0;
+  color: #143d34;
+  font: 700 12.5px/1 'DM Sans', system-ui, sans-serif;
+  text-decoration: none;
+  transition: opacity 0.15s;
+}
+
+.fitness-hero-sync-btn:hover {
+  opacity: 0.92;
+}
+
+.fitness-hero-setup-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+  font: 600 12.5px/1 'DM Sans', system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.fitness-hero-setup-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.fitness-hero-health-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fitness-hero-health-pill {
+  padding: 10px 12px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fitness-hero-health-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.fitness-hero-health-icon-steps {
+  color: #ffffff;
+}
+
+.fitness-hero-health-icon-burn {
+  color: #f7a98a;
+}
+
+.fitness-hero-health-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fitness-hero-health-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.fitness-hero-health-val {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fitness-hero-health-empty {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.fitness-macro-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.fitness-macro-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 2px;
+  padding: 5px 4px;
+  border-radius: 10px;
+}
+
+.fitness-macro-weight-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.fitness-macro-weight-btn:hover,
+.fitness-macro-weight-btn.open {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.fitness-macro-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.fitness-macro-cell strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.fitness-hero-weight-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.fitness-hero-weight-head strong {
+  color: #9adab0;
+  font-weight: 700;
 }
 
 .fitness-hero-kicker {
@@ -6067,15 +6487,37 @@ body {
 
 .fitness-modal-actions {
   display: flex;
+  align-items: stretch;
   gap: 8px;
 }
 
 .fitness-modal-actions .cta {
   flex: 2;
+  width: auto;
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 15px;
+  white-space: nowrap;
 }
 
 .fitness-modal-actions .secondary-btn {
   flex: 1;
+  appearance: none;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  font: 600 15px/1 'DM Sans', system-ui, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.fitness-modal-actions .secondary-btn:hover {
+  background: var(--bg-card);
+  border-color: var(--text-muted);
 }
 
 .fitness-custom-form {
@@ -6282,6 +6724,45 @@ body {
   color: #9adab0;
 }
 
+.fitness-detected-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fitness-detected-card {
+  padding: 11px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fitness-detected-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fitness-detected-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.fitness-detected-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.fitness-detected-sub strong {
+  color: var(--text-main);
+}
+
 /* Water Tracker, Repeat Yesterday, Editable Meal Rows & Weight Chart */
 .fitness-bar-fill.fitness-bar-water {
   background: #8fd3e8;
@@ -6459,54 +6940,10 @@ body {
   margin-bottom: 10px;
 }
 
-.fitness-health-strip {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 16px;
-  border: 1px solid var(--border);
-  background: var(--bg-card);
-  margin-bottom: 12px;
-}
-
-.fitness-health-info {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.fitness-health-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--text-main);
-}
-
 .fitness-health-heart {
-  color: #e05260;
+  color: #f06a78;
   font-size: 14px;
   line-height: 1;
-}
-
-.fitness-health-meta {
-  font-size: 12.5px;
-  color: var(--text-muted);
-}
-
-.fitness-health-meta strong {
-  color: var(--text-main);
-}
-
-.fitness-health-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
 }
 
 .fitness-health-steps {

@@ -102,7 +102,8 @@ function loadSavedTab(): ScreenId {
 
 function mergeOnboardingWithLocal(
   cloud: OnboardingData,
-  local: OnboardingData
+  local: OnboardingData,
+  preferLocalTodayWeight = false
 ): OnboardingData {
   const mergedFitnessLogs =
     cloud.fitnessLogs || local.fitnessLogs
@@ -134,18 +135,30 @@ function mergeOnboardingWithLocal(
     mergedHealthLogs = combined;
   }
 
-  let mergedWeightLogs = cloud.weightLogs ?? local.weightLogs;
+  let mergedWeightLogs = preferLocalTodayWeight
+    ? local.weightLogs ?? cloud.weightLogs
+    : cloud.weightLogs ?? local.weightLogs;
   if (cloud.weightLogs && local.weightLogs) {
     const byDate = new Map<string, number>();
-    for (const w of local.weightLogs) byDate.set(w.date, w.weightKg);
-    for (const w of cloud.weightLogs) byDate.set(w.date, w.weightKg);
+    const first = preferLocalTodayWeight ? cloud.weightLogs : local.weightLogs;
+    const second = preferLocalTodayWeight ? local.weightLogs : cloud.weightLogs;
+    for (const w of first) byDate.set(w.date, w.weightKg);
+    for (const w of second) byDate.set(w.date, w.weightKg);
     mergedWeightLogs = Array.from(byDate.entries())
       .map(([date, weightKg]) => ({ date, weightKg }))
       .sort((a, b) => a.date.localeCompare(b.date));
   }
 
+  const latestLoggedWeight =
+    mergedWeightLogs && mergedWeightLogs.length > 0
+      ? mergedWeightLogs[mergedWeightLogs.length - 1].weightKg
+      : undefined;
+
   return {
     ...cloud,
+    weightKg: preferLocalTodayWeight
+      ? (local.weightKg ?? latestLoggedWeight ?? cloud.weightKg)
+      : (latestLoggedWeight ?? cloud.weightKg ?? local.weightKg),
     theme: cloud.theme ?? local.theme,
     notes: cloud.notes ?? local.notes,
     homeWidgets: cloud.homeWidgets ?? local.homeWidgets,
@@ -358,7 +371,11 @@ export function App() {
 
       setUserRole(bundle.role);
       const existingLocal = loadOnboardingData();
-      const mergedBundleData = mergeOnboardingWithLocal(bundle.data, existingLocal);
+      const mergedBundleData = mergeOnboardingWithLocal(
+        bundle.data,
+        existingLocal,
+        pendingHealthCloudSyncRef.current
+      );
       if (bundle.hasProfile) {
         saveOnboardingData(mergedBundleData);
         setData({ age: 22, ...mergedBundleData });

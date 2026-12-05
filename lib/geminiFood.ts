@@ -1,9 +1,13 @@
-export interface FoodLookupResult {
+export interface FoodLookupItem {
   name: string;
   quantity: number;
   unit: 'serving' | 'g' | 'ml';
   caloriesPerRef: number;
   proteinPerRef: number;
+}
+
+export interface FoodLookupResult extends FoodLookupItem {
+  items: FoodLookupItem[];
 }
 
 const GEMINI_ENDPOINT =
@@ -64,26 +68,63 @@ export async function authorizeFoodLookup(params: {
   return { ok: true };
 }
 
+function sanitizeFoodLookupItem(
+  raw: Partial<FoodLookupItem>,
+  fallbackName: string
+): FoodLookupItem {
+  const unit: 'serving' | 'g' | 'ml' =
+    raw.unit === 'g' || raw.unit === 'ml' ? raw.unit : 'serving';
+  const quantity =
+    typeof raw.quantity === 'number' && raw.quantity > 0
+      ? Math.round(raw.quantity * 10) / 10
+      : 1;
+  const caloriesPerRef =
+    typeof raw.caloriesPerRef === 'number' && raw.caloriesPerRef >= 0
+      ? Math.round(raw.caloriesPerRef)
+      : 0;
+  const proteinPerRef =
+    typeof raw.proteinPerRef === 'number' && raw.proteinPerRef >= 0
+      ? Math.round(raw.proteinPerRef * 10) / 10
+      : 0;
+  const name =
+    typeof raw.name === 'string' && raw.name.trim()
+      ? raw.name.trim()
+      : fallbackName;
+
+  return {
+    name,
+    quantity,
+    unit,
+    caloriesPerRef,
+    proteinPerRef,
+  };
+}
+
 export async function lookupFoodNutrition(
   rawQuery: string,
   apiKey: string
 ): Promise<FoodLookupResult> {
   const query = rawQuery.trim();
-  if (!query || query.length > 120) {
-    throw new Error('Please enter a short food description (1–120 characters).');
+  if (!query || query.length > 220) {
+    throw new Error('Please enter a food description (1–220 characters).');
   }
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY is not configured on the server.');
   }
 
   const prompt = `Estimate realistic nutrition for this food entry (commonly Indian or general fitness food): "${query}".
-Return STRICT JSON with exactly these fields:
+If the description mentions multiple distinct foods (e.g. "5 whole eggs and 2 brown bread", "2 rotis, 1 bowl dal and curd"), split them into SEPARATE entries in the "items" array in order.
+Return STRICT JSON with this shape:
 {
-  "name": string (clean food name without leading quantity, e.g. "Boiled Egg", "Aloo Paratha", "Toned Milk"),
-  "quantity": number (the amount mentioned, e.g. 1 if no number given, or 250 if "250ml milk", or 150 if "150g paneer"),
-  "unit": "serving" | "g" | "ml" (use "ml" for liquids measured in ml/liters, "g" for foods measured in grams/kg, otherwise "serving"),
-  "caloriesPerRef": number (if unit is "serving", kcal per 1 serving; if unit is "g" or "ml", kcal per 100g or 100ml),
-  "proteinPerRef": number (if unit is "serving", protein grams per 1 serving; if unit is "g" or "ml", protein grams per 100g or 100ml)
+  "items": [
+    {
+      "name": string (clean singular/readable food name WITHOUT leading quantity, e.g. "Whole Egg", "Brown Bread", "Boiled Egg", "Aloo Paratha", "Toned Milk"),
+      "quantity": number (exact amount for THIS item, e.g. 5 for "5 whole eggs", 2 for "2 brown bread", 250 for "250ml milk", 150 for "150g paneer", 1 if omitted),
+      "unit": "serving" | "g" | "ml" (use "ml" for liquids measured in ml/liters, "g" for foods measured in grams/kg, otherwise "serving"),
+      "caloriesPerRef": number (PER-UNIT kcal! IMPORTANT: if unit is "serving", kcal for ONLY 1 serving/piece/slice — NEVER multiplied by quantity; if unit is "g" or "ml", kcal per 100g or 100ml),
+      "proteinPerRef": number (PER-UNIT protein grams! If unit is "serving", protein for ONLY 1 serving/piece/slice — NEVER multiplied by quantity; if unit is "g" or "ml", protein grams per 100g or 100ml)
+    }
+  ]
 }`;
 
   const res = await fetch(GEMINI_ENDPOINT, {
@@ -117,38 +158,29 @@ Return STRICT JSON with exactly these fields:
     throw new Error('No nutrition estimate returned for that food.');
   }
 
-  let parsed: Partial<FoodLookupResult>;
+  let parsed: {
+    items?: Array<Partial<FoodLookupItem>>;
+  } & Partial<FoodLookupItem>;
   try {
     const cleaned = text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
-    parsed = JSON.parse(cleaned) as Partial<FoodLookupResult>;
+    parsed = JSON.parse(cleaned) as typeof parsed;
   } catch {
     throw new Error('Could not parse nutrition estimate.');
   }
 
-  const unit: 'serving' | 'g' | 'ml' =
-    parsed.unit === 'g' || parsed.unit === 'ml' ? parsed.unit : 'serving';
-  const quantity =
-    typeof parsed.quantity === 'number' && parsed.quantity > 0
-      ? Math.round(parsed.quantity * 10) / 10
-      : 1;
-  const caloriesPerRef =
-    typeof parsed.caloriesPerRef === 'number' && parsed.caloriesPerRef >= 0
-      ? Math.round(parsed.caloriesPerRef)
-      : 0;
-  const proteinPerRef =
-    typeof parsed.proteinPerRef === 'number' && parsed.proteinPerRef >= 0
-      ? Math.round(parsed.proteinPerRef * 10) / 10
-      : 0;
-  const name =
-    typeof parsed.name === 'string' && parsed.name.trim()
-      ? parsed.name.trim()
-      : query;
+  const rawItems =
+    Array.isArray(parsed.items) && parsed.items.length > 0
+      ? parsed.items.slice(0, 8)
+      : [parsed];
+
+  const items = rawItems
+    .filter((entry) => entry && typeof entry === 'object')
+    .map((entry) => sanitizeFoodLookupItem(entry, query));
+
+  const primary = items[0] ?? sanitizeFoodLookupItem({}, query);
 
   return {
-    name,
-    quantity,
-    unit,
-    caloriesPerRef,
-    proteinPerRef,
+    ...primary,
+    items: items.length > 0 ? items : [primary],
   };
 }
