@@ -1,4 +1,4 @@
-import { lookupFoodNutrition } from '../lib/geminiFood';
+import { lookupFoodNutrition } from '../lib/geminiFood.js';
 
 interface VercelReq {
   method?: string;

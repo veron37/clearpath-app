@@ -427,14 +427,20 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query }),
       });
-      const dataRes = (await res.json()) as {
+      const rawText = await res.text();
+      let dataRes: {
         name?: string;
         quantity?: number;
         unit?: 'serving' | 'g' | 'ml';
         caloriesPerRef?: number;
         proteinPerRef?: number;
         error?: string;
-      };
+      } = {};
+      try {
+        dataRes = JSON.parse(rawText) as typeof dataRes;
+      } catch {
+        dataRes = { error: `Server error (${res.status}). Please try again.` };
+      }
       if (!res.ok) {
         setCustomError(dataRes.error ?? 'Could not estimate macros right now.');
         return;
