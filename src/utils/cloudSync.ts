@@ -2,9 +2,11 @@ import { supabase } from '../lib/supabase';
 import type {
   DayEntry,
   DayStatus,
+  FitnessProfile,
   GenderOption,
   GoalOption,
   HomeWidgetId,
+  MealLogItem,
   MissionState,
   MoodOption,
   NoteItem,
@@ -129,6 +131,10 @@ export async function fetchUserBundle(
     | undefined;
   const metaWidgets = userAuthRes.data.user?.user_metadata
     ?.clearpath_home_widgets as HomeWidgetId[] | undefined;
+  const metaFitness = userAuthRes.data.user?.user_metadata
+    ?.clearpath_fitness as FitnessProfile | undefined;
+  const metaFitnessLogs = userAuthRes.data.user?.user_metadata
+    ?.clearpath_fitness_logs as Record<string, MealLogItem[]> | undefined;
   const resolvedNotes = Array.isArray(profile?.notes)
     ? profile.notes
     : Array.isArray(metaNotes)
@@ -137,6 +143,12 @@ export async function fetchUserBundle(
   const resolvedHomeWidgets = Array.isArray(metaWidgets)
     ? metaWidgets
     : undefined;
+  const resolvedFitness =
+    metaFitness && typeof metaFitness === 'object' ? metaFitness : undefined;
+  const resolvedFitnessLogs =
+    metaFitnessLogs && typeof metaFitnessLogs === 'object'
+      ? metaFitnessLogs
+      : undefined;
 
   const data: OnboardingData = profile
     ? {
@@ -159,11 +171,19 @@ export async function fetchUserBundle(
         reminderTime: profile.reminder_time ?? undefined,
         notes: resolvedNotes,
         homeWidgets: resolvedHomeWidgets,
+        fitness: resolvedFitness,
+        fitnessLogs: resolvedFitnessLogs,
         signatureDataUrl: profile.signature_data_url ?? undefined,
         signedAt: profile.signed_at ?? undefined,
         createdAt: profile.created_at,
       }
-    : { age: 22, notes: resolvedNotes, homeWidgets: resolvedHomeWidgets };
+    : {
+        age: 22,
+        notes: resolvedNotes,
+        homeWidgets: resolvedHomeWidgets,
+        fitness: resolvedFitness,
+        fitnessLogs: resolvedFitnessLogs,
+      };
 
   const mission: MissionState = missionRow
     ? {
@@ -263,19 +283,32 @@ export async function syncProfileAndMission(
     }
   }
 
-  // Always mirror notes & home widget order into Supabase auth metadata so they
-  // survive logout/login even before optional columns are added to public.profiles.
-  if (data.notes !== undefined || data.homeWidgets !== undefined) {
+  // Always mirror notes, widget order & fitness data into Supabase auth metadata
+  // so they survive logout/login without requiring schema migrations.
+  if (
+    data.notes !== undefined ||
+    data.homeWidgets !== undefined ||
+    data.fitness !== undefined ||
+    data.fitnessLogs !== undefined
+  ) {
     const metaPatch: Record<string, unknown> = {};
     if (data.notes !== undefined) metaPatch.clearpath_notes = data.notes;
     if (data.homeWidgets !== undefined) {
       metaPatch.clearpath_home_widgets = data.homeWidgets;
     }
+    if (data.fitness !== undefined) metaPatch.clearpath_fitness = data.fitness;
+    if (data.fitnessLogs !== undefined) {
+      // Keep the most recent 21 days of meal logs so metadata stays compact
+      const recentEntries = Object.entries(data.fitnessLogs)
+        .sort(([a], [b]) => b.localeCompare(a))
+        .slice(0, 21);
+      metaPatch.clearpath_fitness_logs = Object.fromEntries(recentEntries);
+    }
     const { error: metaErr } = await supabase.auth.updateUser({
       data: metaPatch,
     });
     if (metaErr) {
-      console.error('Failed to mirror notes/widgets in auth metadata:', metaErr.message);
+      console.error('Failed to mirror user metadata:', metaErr.message);
     }
   }
 

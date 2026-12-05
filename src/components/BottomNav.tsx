@@ -49,7 +49,7 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
         >
           <path d="M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11" />
         </svg>
-        <span>Workout</span>
+        <span>Fitness</span>
       </button>
 
       <button

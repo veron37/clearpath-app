@@ -9,7 +9,7 @@ import { SignatureScreen } from './components/SignatureScreen';
 import { BlueprintSummaryScreen } from './components/BlueprintSummaryScreen';
 import { AuthScreen, type AuthMode } from './components/AuthScreen';
 import { DashboardScreen } from './components/DashboardScreen';
-import { WorkoutScreen } from './components/WorkoutScreen';
+import { FitnessScreen } from './components/FitnessScreen';
 import { NotesScreen } from './components/NotesScreen';
 import { BottomNav } from './components/BottomNav';
 import { ProfileScreen } from './components/ProfileScreen';
@@ -1006,7 +1006,9 @@ export function App() {
           />
         )}
 
-        {screen === 'workout' && <WorkoutScreen data={data} />}
+        {screen === 'workout' && (
+          <FitnessScreen data={data} onSaveProfile={handleSaveProfile} />
+        )}
 
         {screen === 'notes' && (
           <NotesScreen data={data} onSaveProfile={handleSaveProfile} />

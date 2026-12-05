@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
-import { WORKOUT_PROGRAMS } from '../data/workouts';
+import {
+  FITNESS_GOAL_OPTIONS,
+  calculateNutritionTargets,
+} from '../data/fitness';
 import type {
   DayStatus,
   HomeWidgetId,
@@ -61,7 +64,7 @@ const HOME_WIDGET_META: {
   { id: 'mood', label: 'Mood check-in', desc: 'Daily private feeling tracker' },
   { id: 'guardrail', label: 'Daily Guardrail', desc: 'Action tip for your peak hour' },
   { id: 'insights', label: 'Weekly Insights', desc: '7-day consistency & mood trends' },
-  { id: 'workout', label: 'Quick Workout', desc: 'Today’s fitness shortcut' },
+  { id: 'workout', label: 'Fitness & Calories', desc: 'Daily calorie & protein tracker' },
   { id: 'notes', label: 'Latest Notes', desc: 'Recent private journal entries' },
 ];
 
@@ -80,19 +83,6 @@ const MOODS: { value: MoodOption; emoji: string }[] = [
   { value: 'Tense', emoji: '😟' },
   { value: 'Low', emoji: '😔' },
 ];
-
-function readTodayWorkoutDoneCount(todayKey: string): number {
-  try {
-    const raw = window.localStorage.getItem(
-      `clearpath_workout_checks_${todayKey}`
-    );
-    if (!raw) return 0;
-    const map = JSON.parse(raw) as Record<string, boolean>;
-    return Object.values(map).filter(Boolean).length;
-  } catch {
-    return 0;
-  }
-}
 
 export function DashboardScreen({
   data,
@@ -263,9 +253,28 @@ export function DashboardScreen({
     updateWidgetOrder([...activeWidgets, id]);
   };
 
-  const todayWorkoutDone = readTodayWorkoutDoneCount(stats.todayKey);
   const recentNotes = (data.notes ?? []).slice(0, 2);
   const insights = computeWeeklyInsights(mission, stats.todayKey);
+  const todayMeals = data.fitnessLogs?.[stats.todayKey] ?? [];
+  const todayCalories = Math.round(
+    todayMeals.reduce((sum, item) => sum + item.calories, 0)
+  );
+  const todayProtein =
+    Math.round(todayMeals.reduce((sum, item) => sum + item.protein, 0) * 10) / 10;
+  const fitnessTargets = data.fitness?.setupDone
+    ? calculateNutritionTargets({
+        age: data.age ?? 22,
+        gender: data.gender ?? 'Male',
+        heightCm: data.heightCm ?? 172,
+        weightKg: data.weightKg ?? 70,
+        workoutFrequency: data.fitness.workoutFrequency,
+        goal: data.fitness.goal,
+      })
+    : null;
+  const fitnessGoalLabel = data.fitness?.setupDone
+    ? FITNESS_GOAL_OPTIONS.find((g) => g.value === data.fitness?.goal)
+        ?.label ?? 'Fitness'
+    : null;
 
   const renderWidget = (id: HomeWidgetId) => {
     switch (id) {
@@ -564,11 +573,11 @@ export function DashboardScreen({
           <div className="home-shortcut-card">
             <div className="card-head-row">
               <div>
-                <div className="card-head-title">Quick Workout</div>
+                <div className="card-head-title">Fitness &amp; Calories</div>
                 <div className="home-shortcut-sub">
-                  {todayWorkoutDone > 0
-                    ? `${todayWorkoutDone} exercises completed today`
-                    : `${WORKOUT_PROGRAMS.length} Gym & Home routines ready`}
+                  {fitnessTargets
+                    ? `${todayCalories.toLocaleString()} / ${fitnessTargets.targetCalories.toLocaleString()} kcal · ${todayProtein} / ${fitnessTargets.proteinGrams}g protein`
+                    : 'Set up your calorie, protein & meal plan'}
                 </div>
               </div>
               <button
@@ -576,20 +585,43 @@ export function DashboardScreen({
                 className="icon-pill-btn"
                 onClick={() => onOpenTab('workout')}
               >
-                Open Workouts &rarr;
+                {fitnessTargets ? 'Open Fitness' : 'Set Up'} &rarr;
               </button>
             </div>
             <div className="home-shortcut-chips">
-              {WORKOUT_PROGRAMS.slice(0, 3).map((p) => (
+              {fitnessTargets ? (
+                <>
+                  <button
+                    type="button"
+                    className="home-shortcut-chip"
+                    onClick={() => onOpenTab('workout')}
+                  >
+                    {fitnessGoalLabel}
+                  </button>
+                  <button
+                    type="button"
+                    className="home-shortcut-chip"
+                    onClick={() => onOpenTab('workout')}
+                  >
+                    Maintenance {fitnessTargets.maintenanceCalories.toLocaleString()} kcal
+                  </button>
+                  <button
+                    type="button"
+                    className="home-shortcut-chip"
+                    onClick={() => onOpenTab('workout')}
+                  >
+                    + Log Meal
+                  </button>
+                </>
+              ) : (
                 <button
-                  key={p.id}
                   type="button"
                   className="home-shortcut-chip"
                   onClick={() => onOpenTab('workout')}
                 >
-                  {p.title} &middot; {p.durationMin}m
+                  Calculate Calories &amp; Protein &rarr;
                 </button>
-              ))}
+              )}
             </div>
           </div>
         );

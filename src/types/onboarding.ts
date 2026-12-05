@@ -6,6 +6,31 @@ export type GoalOption =
 
 export type GenderOption = 'Male' | 'Female' | 'Non-binary' | 'Prefer not to say';
 export type ThemeMode = 'light' | 'dark';
+export type FitnessGoal = 'loss' | 'gain' | 'stable';
+export type WorkoutFrequency =
+  | 'sedentary'
+  | 'light'
+  | 'moderate'
+  | 'active'
+  | 'athlete';
+export type MealSlot = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snacks';
+
+export interface FitnessProfile {
+  setupDone: boolean;
+  goal: FitnessGoal;
+  workoutFrequency: WorkoutFrequency;
+  updatedAt?: string;
+}
+
+export interface MealLogItem {
+  id: string;
+  meal: MealSlot;
+  name: string;
+  quantity: number;
+  unitLabel: string;
+  calories: number;
+  protein: number;
+}
 
 export interface OnboardingData {
   goal?: GoalOption;
@@ -28,6 +53,8 @@ export interface OnboardingData {
   reminderTime?: string;
   notes?: NoteItem[];
   homeWidgets?: HomeWidgetId[];
+  fitness?: FitnessProfile;
+  fitnessLogs?: Record<string, MealLogItem[]>; // YYYY-MM-DD -> logged meals
   signatureDataUrl?: string;
   signedAt?: string;
   createdAt?: string;
