@@ -609,6 +609,7 @@ export function ProfileScreen({
                   <span>Log In / Create Account</span>
                 </span>
                 <span className="profile-menu-right">
+                  <span>Local only</span>
                   <ChevronRight />
                 </span>
               </button>

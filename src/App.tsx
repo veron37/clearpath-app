@@ -35,6 +35,7 @@ import {
   fetchUserBundle,
   syncDailyLogEntry,
   syncProfileAndMission,
+  syncUserMetadata,
   type UserRole,
 } from './utils/cloudSync';
 import {
@@ -205,11 +206,21 @@ export function App() {
 
       setUserRole(bundle.role);
       const existingLocal = loadOnboardingData();
+      const mergedFitnessLogs =
+        bundle.data.fitnessLogs || existingLocal.fitnessLogs
+          ? {
+              ...(existingLocal.fitnessLogs ?? {}),
+              ...(bundle.data.fitnessLogs ?? {}),
+            }
+          : undefined;
       if (bundle.hasProfile) {
         const mergedBundleData: OnboardingData = {
           ...bundle.data,
+          theme: bundle.data.theme ?? existingLocal.theme,
           notes: bundle.data.notes ?? existingLocal.notes,
           homeWidgets: bundle.data.homeWidgets ?? existingLocal.homeWidgets,
+          fitness: bundle.data.fitness ?? existingLocal.fitness,
+          fitnessLogs: mergedFitnessLogs,
           signatureDataUrl:
             bundle.data.signatureDataUrl ?? existingLocal.signatureDataUrl,
           signedAt: bundle.data.signedAt ?? existingLocal.signedAt,
@@ -224,7 +235,7 @@ export function App() {
         bundle.data.notes ||
         bundle.data.homeWidgets ||
         bundle.data.fitness ||
-        bundle.data.fitnessLogs
+        mergedFitnessLogs
       ) {
         const updatedExtra = saveOnboardingData({
           ...(bundle.data.theme ? { theme: bundle.data.theme } : {}),
@@ -233,9 +244,7 @@ export function App() {
             ? { homeWidgets: bundle.data.homeWidgets }
             : {}),
           ...(bundle.data.fitness ? { fitness: bundle.data.fitness } : {}),
-          ...(bundle.data.fitnessLogs
-            ? { fitnessLogs: bundle.data.fitnessLogs }
-            : {}),
+          ...(mergedFitnessLogs ? { fitnessLogs: mergedFitnessLogs } : {}),
         });
         setData((prev) => ({ ...prev, ...updatedExtra }));
         if (bundle.data.theme) {
@@ -392,13 +401,23 @@ export function App() {
     async (patch: Partial<OnboardingData>) => {
       const updated = saveOnboardingData(patch);
       setData((prev) => ({ ...prev, ...updated }));
-      if (userId && userEmail) {
-        const { error } = await syncProfileAndMission(
-          userId,
-          userEmail,
-          updated,
-          mission
-        );
+      if (userId) {
+        const patchKeys = Object.keys(patch);
+        const metadataOnlyKeys = new Set([
+          'theme',
+          'notes',
+          'homeWidgets',
+          'fitness',
+          'fitnessLogs',
+        ]);
+        const isMetadataOnly =
+          patchKeys.length > 0 &&
+          patchKeys.every((k) => metadataOnlyKeys.has(k));
+
+        const { error } =
+          isMetadataOnly || !userEmail
+            ? await syncUserMetadata(updated)
+            : await syncProfileAndMission(userId, userEmail, updated, mission);
         setSyncError(error ? `Cloud save failed: ${error}` : null);
       }
     },
@@ -560,11 +579,34 @@ export function App() {
 
       // Returning user with saved cloud mission -> restore from cloud
       if (!isNewSignup && bundle && bundle.mission.started) {
+        const existingLocal = loadOnboardingData();
         if (bundle.hasProfile) {
-          saveOnboardingData(bundle.data);
-          setData({ age: 22, ...bundle.data });
-          if (bundle.data.theme) {
-            setTheme(bundle.data.theme);
+          const mergedFitnessLogs =
+            bundle.data.fitnessLogs || existingLocal.fitnessLogs
+              ? {
+                  ...(existingLocal.fitnessLogs ?? {}),
+                  ...(bundle.data.fitnessLogs ?? {}),
+                }
+              : undefined;
+          const mergedBundleData: OnboardingData = {
+            ...bundle.data,
+            theme: bundle.data.theme ?? existingLocal.theme,
+            notes: bundle.data.notes ?? existingLocal.notes,
+            homeWidgets: bundle.data.homeWidgets ?? existingLocal.homeWidgets,
+            fitness: bundle.data.fitness ?? existingLocal.fitness,
+            fitnessLogs: mergedFitnessLogs,
+            signatureDataUrl:
+              bundle.data.signatureDataUrl ?? existingLocal.signatureDataUrl,
+            signedAt: bundle.data.signedAt ?? existingLocal.signedAt,
+          };
+          saveOnboardingData(mergedBundleData);
+          setData({ age: 22, ...mergedBundleData });
+          if (mergedBundleData.theme) {
+            setTheme(mergedBundleData.theme);
+          }
+          // If local had unsynced meals before login, push them cleanly to cloud now
+          if (existingLocal.fitnessLogs && !bundle.data.fitnessLogs) {
+            void syncUserMetadata({ fitnessLogs: mergedFitnessLogs });
           }
         }
         saveMissionState(bundle.mission);

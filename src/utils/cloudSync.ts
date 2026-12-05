@@ -213,6 +213,41 @@ export async function fetchUserBundle(
   };
 }
 
+function buildMetadataPatch(data: Partial<OnboardingData>): Record<string, unknown> {
+  const metaPatch: Record<string, unknown> = {};
+  if (data.theme !== undefined) metaPatch.clearpath_theme = data.theme;
+  if (data.notes !== undefined) metaPatch.clearpath_notes = data.notes;
+  if (data.homeWidgets !== undefined) {
+    metaPatch.clearpath_home_widgets = data.homeWidgets;
+  }
+  if (data.fitness !== undefined) metaPatch.clearpath_fitness = data.fitness;
+  if (data.fitnessLogs !== undefined) {
+    // Keep the most recent 14 days in auth user_metadata so JWT metadata stays well below size limits
+    const recentEntries = Object.entries(data.fitnessLogs)
+      .sort(([a], [b]) => b.localeCompare(a))
+      .slice(0, 14);
+    metaPatch.clearpath_fitness_logs = Object.fromEntries(recentEntries);
+  }
+  return metaPatch;
+}
+
+export async function syncUserMetadata(
+  patch: Partial<OnboardingData>
+): Promise<{ error?: string }> {
+  if (!supabase) return {};
+  const metaPatch = buildMetadataPatch(patch);
+  if (Object.keys(metaPatch).length === 0) return {};
+
+  const { error } = await supabase.auth.updateUser({
+    data: metaPatch,
+  });
+  if (error) {
+    console.error('Failed to sync user metadata:', error.message);
+    return { error: error.message };
+  }
+  return {};
+}
+
 export async function syncProfileAndMission(
   userId: string,
   email: string,
@@ -293,33 +328,9 @@ export async function syncProfileAndMission(
 
   // Always mirror theme, notes, widget order & fitness data into Supabase auth metadata
   // so they survive logout/login without requiring schema migrations.
-  if (
-    data.theme !== undefined ||
-    data.notes !== undefined ||
-    data.homeWidgets !== undefined ||
-    data.fitness !== undefined ||
-    data.fitnessLogs !== undefined
-  ) {
-    const metaPatch: Record<string, unknown> = {};
-    if (data.theme !== undefined) metaPatch.clearpath_theme = data.theme;
-    if (data.notes !== undefined) metaPatch.clearpath_notes = data.notes;
-    if (data.homeWidgets !== undefined) {
-      metaPatch.clearpath_home_widgets = data.homeWidgets;
-    }
-    if (data.fitness !== undefined) metaPatch.clearpath_fitness = data.fitness;
-    if (data.fitnessLogs !== undefined) {
-      // Keep the most recent 45 days of meal logs so metadata stays compact
-      const recentEntries = Object.entries(data.fitnessLogs)
-        .sort(([a], [b]) => b.localeCompare(a))
-        .slice(0, 45);
-      metaPatch.clearpath_fitness_logs = Object.fromEntries(recentEntries);
-    }
-    const { error: metaErr } = await supabase.auth.updateUser({
-      data: metaPatch,
-    });
-    if (metaErr) {
-      console.error('Failed to mirror user metadata:', metaErr.message);
-    }
+  const metaRes = await syncUserMetadata(data);
+  if (metaRes.error) {
+    return { error: metaRes.error };
   }
 
   const { error: missionErr } = await supabase.from('missions').upsert(
