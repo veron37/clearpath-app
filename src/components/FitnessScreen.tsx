@@ -411,6 +411,15 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
     setCustomAutoNote(null);
   };
 
+  useEffect(() => {
+    if (!addedBanner || !activeModalMeal) return;
+    const timer = window.setTimeout(() => {
+      setAddedBanner(null);
+      setActiveModalMeal(null);
+    }, 1400);
+    return () => window.clearTimeout(timer);
+  }, [addedBanner, activeModalMeal]);
+
   const handleAutoDetectCustomFood = async () => {
     const query = customName.trim();
     if (!query) {
@@ -1251,14 +1260,20 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
               <button
                 type="button"
                 className={`fitness-seg-btn${addMode === 'foods' ? ' active' : ''}`}
-                onClick={() => setAddMode('foods')}
+                onClick={() => {
+                  setAddMode('foods');
+                  setAddedBanner(null);
+                }}
               >
                 Quick Food List
               </button>
               <button
                 type="button"
                 className={`fitness-seg-btn${addMode === 'custom' ? ' active' : ''}`}
-                onClick={() => setAddMode('custom')}
+                onClick={() => {
+                  setAddMode('custom');
+                  setAddedBanner(null);
+                }}
               >
                 Custom Food
               </button>
@@ -1301,6 +1316,7 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
                         onClick={() => {
                           setSelectedFood(food);
                           setFoodQty(getFoodDefaultAmount(food));
+                          setAddedBanner(null);
                         }}
                       >
                         <div>
@@ -1446,6 +1462,7 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
                       onChange={(e) => {
                         setCustomName(e.target.value);
                         setCustomAutoNote(null);
+                        setAddedBanner(null);
                       }}
                     />
                     <button
