@@ -219,14 +219,28 @@ export function App() {
         if (mergedBundleData.theme) {
           setTheme(mergedBundleData.theme);
         }
-      } else if (bundle.data.notes || bundle.data.homeWidgets) {
+      } else if (
+        bundle.data.theme ||
+        bundle.data.notes ||
+        bundle.data.homeWidgets ||
+        bundle.data.fitness ||
+        bundle.data.fitnessLogs
+      ) {
         const updatedExtra = saveOnboardingData({
+          ...(bundle.data.theme ? { theme: bundle.data.theme } : {}),
           ...(bundle.data.notes ? { notes: bundle.data.notes } : {}),
           ...(bundle.data.homeWidgets
             ? { homeWidgets: bundle.data.homeWidgets }
             : {}),
+          ...(bundle.data.fitness ? { fitness: bundle.data.fitness } : {}),
+          ...(bundle.data.fitnessLogs
+            ? { fitnessLogs: bundle.data.fitnessLogs }
+            : {}),
         });
         setData((prev) => ({ ...prev, ...updatedExtra }));
+        if (bundle.data.theme) {
+          setTheme(bundle.data.theme);
+        }
       }
       if (bundle.mission.started) {
         saveMissionState(bundle.mission);
@@ -362,8 +376,13 @@ export function App() {
       applyThemePreference(nextTheme);
       const updated = saveOnboardingData({ theme: nextTheme });
       setData((prev) => ({ ...prev, ...updated }));
-      if (userId && userEmail) {
-        void syncProfileAndMission(userId, userEmail, updated, mission);
+      if (supabase && userId) {
+        void supabase.auth.updateUser({
+          data: { clearpath_theme: nextTheme },
+        });
+        if (userEmail) {
+          void syncProfileAndMission(userId, userEmail, updated, mission);
+        }
       }
     },
     [userId, userEmail, mission]

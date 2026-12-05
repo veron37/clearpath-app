@@ -135,6 +135,9 @@ export async function fetchUserBundle(
     ?.clearpath_fitness as FitnessProfile | undefined;
   const metaFitnessLogs = userAuthRes.data.user?.user_metadata
     ?.clearpath_fitness_logs as Record<string, MealLogItem[]> | undefined;
+  const metaTheme = userAuthRes.data.user?.user_metadata?.clearpath_theme as
+    | ThemeMode
+    | undefined;
   const resolvedNotes = Array.isArray(profile?.notes)
     ? profile.notes
     : Array.isArray(metaNotes)
@@ -149,6 +152,10 @@ export async function fetchUserBundle(
     metaFitnessLogs && typeof metaFitnessLogs === 'object'
       ? metaFitnessLogs
       : undefined;
+  const resolvedTheme =
+    metaTheme === 'light' || metaTheme === 'dark'
+      ? metaTheme
+      : profile?.theme ?? undefined;
 
   const data: OnboardingData = profile
     ? {
@@ -167,7 +174,7 @@ export async function fetchUserBundle(
         gender: profile.gender ?? undefined,
         heightCm: profile.height_cm ?? undefined,
         weightKg: profile.weight_kg ?? undefined,
-        theme: profile.theme ?? undefined,
+        theme: resolvedTheme,
         reminderTime: profile.reminder_time ?? undefined,
         notes: resolvedNotes,
         homeWidgets: resolvedHomeWidgets,
@@ -179,6 +186,7 @@ export async function fetchUserBundle(
       }
     : {
         age: 22,
+        theme: resolvedTheme,
         notes: resolvedNotes,
         homeWidgets: resolvedHomeWidgets,
         fitness: resolvedFitness,
@@ -283,25 +291,27 @@ export async function syncProfileAndMission(
     }
   }
 
-  // Always mirror notes, widget order & fitness data into Supabase auth metadata
+  // Always mirror theme, notes, widget order & fitness data into Supabase auth metadata
   // so they survive logout/login without requiring schema migrations.
   if (
+    data.theme !== undefined ||
     data.notes !== undefined ||
     data.homeWidgets !== undefined ||
     data.fitness !== undefined ||
     data.fitnessLogs !== undefined
   ) {
     const metaPatch: Record<string, unknown> = {};
+    if (data.theme !== undefined) metaPatch.clearpath_theme = data.theme;
     if (data.notes !== undefined) metaPatch.clearpath_notes = data.notes;
     if (data.homeWidgets !== undefined) {
       metaPatch.clearpath_home_widgets = data.homeWidgets;
     }
     if (data.fitness !== undefined) metaPatch.clearpath_fitness = data.fitness;
     if (data.fitnessLogs !== undefined) {
-      // Keep the most recent 21 days of meal logs so metadata stays compact
+      // Keep the most recent 45 days of meal logs so metadata stays compact
       const recentEntries = Object.entries(data.fitnessLogs)
         .sort(([a], [b]) => b.localeCompare(a))
-        .slice(0, 21);
+        .slice(0, 45);
       metaPatch.clearpath_fitness_logs = Object.fromEntries(recentEntries);
     }
     const { error: metaErr } = await supabase.auth.updateUser({

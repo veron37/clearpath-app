@@ -85,11 +85,14 @@ export const FITNESS_GOAL_OPTIONS: FitnessGoalOption[] = [
 export interface NutritionTargets {
   bmr: number;
   maintenanceCalories: number;
+  autoCalories: number;
+  autoProteinGrams: number;
   targetCalories: number;
   calorieDelta: number;
   proteinGrams: number;
   carbsGrams: number;
   fatGrams: number;
+  isCustomTarget: boolean;
 }
 
 export function calculateNutritionTargets(params: {
@@ -99,6 +102,8 @@ export function calculateNutritionTargets(params: {
   weightKg: number;
   workoutFrequency: WorkoutFrequency;
   goal: FitnessGoal;
+  customCalories?: number;
+  customProtein?: number;
 }): NutritionTargets {
   const safeAge = Math.min(85, Math.max(13, params.age));
   const safeHeight = Math.min(240, Math.max(110, params.heightCm));
@@ -122,9 +127,21 @@ export function calculateNutritionTargets(params: {
   const maintenanceCalories = Math.round(bmr * activity.multiplier);
   const rawTarget = maintenanceCalories + goalMeta.calorieDelta;
   const minFloor = params.gender === 'Female' ? 1200 : 1400;
-  const targetCalories = Math.max(minFloor, Math.round(rawTarget / 10) * 10);
+  const autoCalories = Math.max(minFloor, Math.round(rawTarget / 10) * 10);
+  const autoProteinGrams = Math.round(safeWeight * goalMeta.proteinPerKg);
 
-  const proteinGrams = Math.round(safeWeight * goalMeta.proteinPerKg);
+  const hasCustomCal =
+    typeof params.customCalories === 'number' && params.customCalories > 0;
+  const hasCustomPro =
+    typeof params.customProtein === 'number' && params.customProtein > 0;
+
+  const targetCalories = hasCustomCal
+    ? Math.round(params.customCalories!)
+    : autoCalories;
+  const proteinGrams = hasCustomPro
+    ? Math.round(params.customProtein!)
+    : autoProteinGrams;
+
   const fatCalories = Math.round(targetCalories * 0.27);
   const fatGrams = Math.round(fatCalories / 9);
   const remainingCalories = Math.max(
@@ -136,11 +153,14 @@ export function calculateNutritionTargets(params: {
   return {
     bmr,
     maintenanceCalories,
+    autoCalories,
+    autoProteinGrams,
     targetCalories,
     calorieDelta: targetCalories - maintenanceCalories,
     proteinGrams,
     carbsGrams,
     fatGrams,
+    isCustomTarget: hasCustomCal || hasCustomPro,
   };
 }
 
@@ -153,6 +173,26 @@ export interface FoodItemSpec {
   unitLabel: string;
   calories: number;
   protein: number;
+  measureUnit?: 'ml' | 'g';
+  measureAmount?: number;
+  measureStep?: number;
+  measurePresets?: number[];
+}
+
+export function getFoodDefaultAmount(food: FoodItemSpec): number {
+  return food.measureUnit ? (food.measureAmount ?? 100) : 1;
+}
+
+export function computeFoodMacros(
+  food: FoodItemSpec,
+  amount: number
+): { calories: number; protein: number } {
+  const divisor = food.measureUnit ? (food.measureAmount ?? 100) : 1;
+  const ratio = Math.max(0, amount) / divisor;
+  return {
+    calories: Math.round(food.calories * ratio),
+    protein: Math.round(food.protein * ratio * 10) / 10,
+  };
 }
 
 export const COMMON_FOODS: FoodItemSpec[] = [
@@ -179,6 +219,10 @@ export const COMMON_FOODS: FoodItemSpec[] = [
     unitLabel: 'katori (150g)',
     calories: 195,
     protein: 4,
+    measureUnit: 'g',
+    measureAmount: 150,
+    measureStep: 50,
+    measurePresets: [100, 150, 200, 300],
   },
   {
     id: 'brown_rice',
@@ -187,6 +231,10 @@ export const COMMON_FOODS: FoodItemSpec[] = [
     unitLabel: 'katori (150g)',
     calories: 170,
     protein: 4.2,
+    measureUnit: 'g',
+    measureAmount: 150,
+    measureStep: 50,
+    measurePresets: [100, 150, 200, 300],
   },
   {
     id: 'oats',
@@ -195,6 +243,10 @@ export const COMMON_FOODS: FoodItemSpec[] = [
     unitLabel: 'bowl (50g)',
     calories: 190,
     protein: 6.5,
+    measureUnit: 'g',
+    measureAmount: 50,
+    measureStep: 10,
+    measurePresets: [40, 50, 75, 100],
   },
   {
     id: 'poha',
@@ -203,6 +255,10 @@ export const COMMON_FOODS: FoodItemSpec[] = [
     unitLabel: 'bowl (150g)',
     calories: 210,
     protein: 4.2,
+    measureUnit: 'g',
+    measureAmount: 150,
+    measureStep: 50,
+    measurePresets: [100, 150, 200, 250],
   },
   {
     id: 'idli',
@@ -251,6 +307,10 @@ export const COMMON_FOODS: FoodItemSpec[] = [
     unitLabel: '100g',
     calories: 165,
     protein: 31,
+    measureUnit: 'g',
+    measureAmount: 100,
+    measureStep: 25,
+    measurePresets: [100, 150, 200, 250],
   },
   {
     id: 'paneer',
@@ -259,6 +319,10 @@ export const COMMON_FOODS: FoodItemSpec[] = [
     unitLabel: '100g',
     calories: 265,
     protein: 18,
+    measureUnit: 'g',
+    measureAmount: 100,
+    measureStep: 25,
+    measurePresets: [50, 100, 150, 200],
   },
   {
     id: 'tofu',
@@ -267,6 +331,10 @@ export const COMMON_FOODS: FoodItemSpec[] = [
     unitLabel: '100g',
     calories: 144,
     protein: 15.5,
+    measureUnit: 'g',
+    measureAmount: 100,
+    measureStep: 25,
+    measurePresets: [50, 100, 150, 200],
   },
   {
     id: 'dal',
@@ -275,6 +343,10 @@ export const COMMON_FOODS: FoodItemSpec[] = [
     unitLabel: 'katori (150g)',
     calories: 165,
     protein: 9,
+    measureUnit: 'g',
+    measureAmount: 150,
+    measureStep: 50,
+    measurePresets: [100, 150, 200, 300],
   },
   {
     id: 'rajma_chole',
@@ -283,6 +355,10 @@ export const COMMON_FOODS: FoodItemSpec[] = [
     unitLabel: 'katori (150g)',
     calories: 195,
     protein: 10,
+    measureUnit: 'g',
+    measureAmount: 150,
+    measureStep: 50,
+    measurePresets: [100, 150, 200, 300],
   },
   {
     id: 'soya_chunks',
@@ -291,6 +367,10 @@ export const COMMON_FOODS: FoodItemSpec[] = [
     unitLabel: '50g',
     calories: 172,
     protein: 26,
+    measureUnit: 'g',
+    measureAmount: 50,
+    measureStep: 10,
+    measurePresets: [30, 50, 75, 100],
   },
   {
     id: 'sprouts',
@@ -299,6 +379,10 @@ export const COMMON_FOODS: FoodItemSpec[] = [
     unitLabel: 'bowl (100g)',
     calories: 105,
     protein: 7.5,
+    measureUnit: 'g',
+    measureAmount: 100,
+    measureStep: 25,
+    measurePresets: [50, 100, 150, 200],
   },
   {
     id: 'whey_scoop',
@@ -315,6 +399,34 @@ export const COMMON_FOODS: FoodItemSpec[] = [
     unitLabel: 'glass (250ml)',
     calories: 150,
     protein: 8,
+    measureUnit: 'ml',
+    measureAmount: 250,
+    measureStep: 50,
+    measurePresets: [150, 250, 350, 500],
+  },
+  {
+    id: 'full_cream_milk',
+    name: 'Full Cream Milk',
+    category: 'Dairy',
+    unitLabel: 'glass (250ml)',
+    calories: 175,
+    protein: 8,
+    measureUnit: 'ml',
+    measureAmount: 250,
+    measureStep: 50,
+    measurePresets: [150, 250, 350, 500],
+  },
+  {
+    id: 'buttermilk',
+    name: 'Buttermilk / Chaas',
+    category: 'Dairy',
+    unitLabel: 'glass (250ml)',
+    calories: 70,
+    protein: 3.5,
+    measureUnit: 'ml',
+    measureAmount: 250,
+    measureStep: 50,
+    measurePresets: [200, 250, 350, 500],
   },
   {
     id: 'curd',
@@ -323,6 +435,10 @@ export const COMMON_FOODS: FoodItemSpec[] = [
     unitLabel: 'bowl (150g)',
     calories: 95,
     protein: 5.5,
+    measureUnit: 'g',
+    measureAmount: 150,
+    measureStep: 50,
+    measurePresets: [100, 150, 200, 250],
   },
   {
     id: 'greek_yogurt',
@@ -331,6 +447,10 @@ export const COMMON_FOODS: FoodItemSpec[] = [
     unitLabel: 'cup (150g)',
     calories: 110,
     protein: 13,
+    measureUnit: 'g',
+    measureAmount: 150,
+    measureStep: 50,
+    measurePresets: [100, 150, 200, 250],
   },
   {
     id: 'banana',
@@ -355,6 +475,10 @@ export const COMMON_FOODS: FoodItemSpec[] = [
     unitLabel: 'tbsp (16g)',
     calories: 95,
     protein: 4,
+    measureUnit: 'g',
+    measureAmount: 16,
+    measureStep: 8,
+    measurePresets: [16, 24, 32, 48],
   },
   {
     id: 'almonds',
@@ -363,6 +487,10 @@ export const COMMON_FOODS: FoodItemSpec[] = [
     unitLabel: 'handful (20g)',
     calories: 115,
     protein: 4.5,
+    measureUnit: 'g',
+    measureAmount: 20,
+    measureStep: 10,
+    measurePresets: [15, 20, 30, 50],
   },
   {
     id: 'ghee_oil',
@@ -371,6 +499,10 @@ export const COMMON_FOODS: FoodItemSpec[] = [
     unitLabel: 'tsp (5g)',
     calories: 45,
     protein: 0,
+    measureUnit: 'g',
+    measureAmount: 5,
+    measureStep: 5,
+    measurePresets: [5, 10, 15, 20],
   },
 ];
 

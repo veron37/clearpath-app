@@ -19,6 +19,8 @@ export interface FitnessProfile {
   setupDone: boolean;
   goal: FitnessGoal;
   workoutFrequency: WorkoutFrequency;
+  customCalories?: number;
+  customProtein?: number;
   updatedAt?: string;
 }
 

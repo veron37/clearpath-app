@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   COMMON_FOODS,
   FITNESS_GOAL_OPTIONS,
@@ -6,6 +6,8 @@ import {
   WORKOUT_FREQUENCY_OPTIONS,
   buildSuggestedDietPlan,
   calculateNutritionTargets,
+  computeFoodMacros,
+  getFoodDefaultAmount,
   type FoodCategory,
   type FoodItemSpec,
 } from '../data/fitness';
@@ -17,7 +19,12 @@ import type {
   OnboardingData,
   WorkoutFrequency,
 } from '../types/onboarding';
-import { getTodayKey } from '../utils/mission';
+import {
+  addDaysToKey,
+  getTodayKey,
+  parseDateKey,
+  toDateKey,
+} from '../utils/mission';
 
 interface FitnessScreenProps {
   data: OnboardingData;
@@ -46,9 +53,40 @@ function formatQty(qty: number): string {
   return Number.isInteger(qty) ? String(qty) : qty.toFixed(1);
 }
 
+function formatMealItemTitle(item: MealLogItem): string {
+  if (item.unitLabel === 'ml' || item.unitLabel === 'g') {
+    return `${formatQty(item.quantity)} ${item.unitLabel} ${item.name}`;
+  }
+  return `${formatQty(item.quantity)}× ${item.name}`;
+}
+
 function makeMealId(): string {
   return `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
+
+function formatCalShort(cal: number): string {
+  if (cal >= 1000) return `${(cal / 1000).toFixed(1)}k`;
+  return String(Math.round(cal));
+}
+
+function formatDateBarLabel(dateKey: string, todayKey: string): string {
+  const dateObj = parseDateKey(dateKey);
+  const shortMonthDay = dateObj.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+  });
+  if (dateKey === todayKey) return `Today · ${shortMonthDay}`;
+  if (dateKey === addDaysToKey(todayKey, -1)) {
+    return `Yesterday · ${shortMonthDay}`;
+  }
+  return dateObj.toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+const CALENDAR_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
   const todayKey = getTodayKey();
@@ -76,9 +114,26 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
   );
   const [setupError, setSetupError] = useState<string | null>(null);
   const [savingSetup, setSavingSetup] = useState(false);
+  const [isCalculating, setIsCalculating] = useState(false);
+  const [calcProgress, setCalcProgress] = useState(0);
 
   // Hub state
   const [hubTab, setHubTab] = useState<HubTab>('tracker');
+  const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [calendarMonth, setCalendarMonth] = useState<{
+    year: number;
+    month: number;
+  }>(() => {
+    const d = parseDateKey(todayKey);
+    return { year: d.getFullYear(), month: d.getMonth() };
+  });
+
+  // Target override modal state
+  const [editTargetsOpen, setEditTargetsOpen] = useState(false);
+  const [customCalDraft, setCustomCalDraft] = useState('');
+  const [customProDraft, setCustomProDraft] = useState('');
+  const [targetEditError, setTargetEditError] = useState<string | null>(null);
 
   // Add Meal Modal state
   const [activeModalMeal, setActiveModalMeal] = useState<MealSlot | null>(null);
@@ -88,16 +143,20 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
   const [selectedFood, setSelectedFood] = useState<FoodItemSpec | null>(
     COMMON_FOODS[0]
   );
-  const [foodQty, setFoodQty] = useState<number>(1);
+  const [foodQty, setFoodQty] = useState<number>(
+    getFoodDefaultAmount(COMMON_FOODS[0])
+  );
   const [addedBanner, setAddedBanner] = useState<string | null>(null);
 
   // Custom food inputs
   const [customName, setCustomName] = useState('');
-  const [customUnit, setCustomUnit] = useState('serving');
+  const [customUnit, setCustomUnit] = useState<'serving' | 'g' | 'ml'>('serving');
   const [customQty, setCustomQty] = useState('1');
   const [customCalories, setCustomCalories] = useState('');
   const [customProtein, setCustomProtein] = useState('');
   const [customError, setCustomError] = useState<string | null>(null);
+  const [detectingFood, setDetectingFood] = useState(false);
+  const [customAutoNote, setCustomAutoNote] = useState<string | null>(null);
 
   const autoCapturedFields = useMemo(() => {
     const captured: string[] = [];
@@ -139,6 +198,14 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
 
     setSetupError(null);
     setSavingSetup(true);
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    setCalcProgress(prefersReducedMotion ? 100 : 0);
+    setIsCalculating(true);
+
     try {
       await onSaveProfile({
         age: ageNum,
@@ -152,11 +219,56 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
           updatedAt: new Date().toISOString(),
         },
       });
-      setEditingSetup(false);
+      if (prefersReducedMotion) {
+        setIsCalculating(false);
+        setEditingSetup(false);
+      }
+    } catch {
+      setIsCalculating(false);
     } finally {
       setSavingSetup(false);
     }
   };
+
+  useEffect(() => {
+    if (!isCalculating) return;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) {
+      setIsCalculating(false);
+      setEditingSetup(false);
+      return;
+    }
+
+    const durationMs = 3600;
+    const start = performance.now();
+    let frameId = 0;
+    let finishTimer = 0;
+
+    const tick = (now: number) => {
+      const elapsed = now - start;
+      const ratio = Math.min(1, elapsed / durationMs);
+      const eased = 1 - Math.pow(1 - ratio, 1.35);
+      const pct = Math.min(100, Math.round(eased * 100));
+      setCalcProgress(pct);
+
+      if (ratio < 1) {
+        frameId = window.requestAnimationFrame(tick);
+      } else {
+        finishTimer = window.setTimeout(() => {
+          setIsCalculating(false);
+          setEditingSetup(false);
+        }, 450);
+      }
+    };
+
+    frameId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      window.clearTimeout(finishTimer);
+    };
+  }, [isCalculating]);
 
   const activeGoal: FitnessGoal = existingFitness?.goal ?? 'stable';
   const activeFreq: WorkoutFrequency =
@@ -171,24 +283,82 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
         weightKg: data.weightKg ?? 70,
         workoutFrequency: activeFreq,
         goal: activeGoal,
+        customCalories: existingFitness?.customCalories,
+        customProtein: existingFitness?.customProtein,
       }),
-    [data.age, data.gender, data.heightCm, data.weightKg, activeFreq, activeGoal]
+    [
+      data.age,
+      data.gender,
+      data.heightCm,
+      data.weightKg,
+      activeFreq,
+      activeGoal,
+      existingFitness?.customCalories,
+      existingFitness?.customProtein,
+    ]
   );
+
+  const openEditTargetsModal = () => {
+    setCustomCalDraft(String(targets.targetCalories));
+    setCustomProDraft(String(targets.proteinGrams));
+    setTargetEditError(null);
+    setEditTargetsOpen(true);
+  };
+
+  const handleSaveCustomTargets = async () => {
+    const calNum = parseInt(customCalDraft, 10);
+    const proNum = parseInt(customProDraft, 10);
+
+    if (Number.isNaN(calNum) || calNum < 800 || calNum > 8000) {
+      setTargetEditError('Enter daily calories between 800 and 8,000 kcal.');
+      return;
+    }
+    if (Number.isNaN(proNum) || proNum < 20 || proNum > 500) {
+      setTargetEditError('Enter daily protein between 20 and 500g.');
+      return;
+    }
+
+    setTargetEditError(null);
+    await onSaveProfile({
+      fitness: {
+        setupDone: true,
+        goal: activeGoal,
+        workoutFrequency: activeFreq,
+        customCalories: calNum,
+        customProtein: proNum,
+        updatedAt: new Date().toISOString(),
+      },
+    });
+    setEditTargetsOpen(false);
+  };
+
+  const handleResetCustomTargets = async () => {
+    setTargetEditError(null);
+    await onSaveProfile({
+      fitness: {
+        setupDone: true,
+        goal: activeGoal,
+        workoutFrequency: activeFreq,
+        updatedAt: new Date().toISOString(),
+      },
+    });
+    setEditTargetsOpen(false);
+  };
 
   const suggestedMeals = useMemo(
     () => buildSuggestedDietPlan(activeGoal, targets.targetCalories),
     [activeGoal, targets.targetCalories]
   );
 
-  const todayLogs = useMemo(
-    () => data.fitnessLogs?.[todayKey] ?? [],
-    [data.fitnessLogs, todayKey]
+  const selectedLogs = useMemo(
+    () => data.fitnessLogs?.[selectedDateKey] ?? [],
+    [data.fitnessLogs, selectedDateKey]
   );
 
   const totals = useMemo(() => {
     let calories = 0;
     let protein = 0;
-    for (const item of todayLogs) {
+    for (const item of selectedLogs) {
       calories += item.calories;
       protein += item.protein;
     }
@@ -196,7 +366,7 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
       calories: Math.round(calories),
       protein: Math.round(protein * 10) / 10,
     };
-  }, [todayLogs]);
+  }, [selectedLogs]);
 
   const filteredFoods = useMemo(() => {
     const q = foodSearch.trim().toLowerCase();
@@ -207,14 +377,18 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
     });
   }, [foodSearch, foodCategory]);
 
-  const persistTodayLogs = async (nextItems: MealLogItem[]) => {
+  const persistSelectedLogs = async (nextItems: MealLogItem[]) => {
     const currentLogs = { ...(data.fitnessLogs ?? {}) };
-    currentLogs[todayKey] = nextItems;
-    // Retain up to 30 recent days
+    if (nextItems.length === 0) {
+      delete currentLogs[selectedDateKey];
+    } else {
+      currentLogs[selectedDateKey] = nextItems;
+    }
+    // Retain up to 365 days of history locally
     const trimmed = Object.fromEntries(
       Object.entries(currentLogs)
         .sort(([a], [b]) => b.localeCompare(a))
-        .slice(0, 30)
+        .slice(0, 365)
     );
     await onSaveProfile({ fitnessLogs: trimmed });
   };
@@ -225,7 +399,7 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
     setFoodSearch('');
     setFoodCategory('All');
     setSelectedFood(COMMON_FOODS[0]);
-    setFoodQty(1);
+    setFoodQty(getFoodDefaultAmount(COMMON_FOODS[0]));
     setAddedBanner(null);
     setCustomName('');
     setCustomUnit('serving');
@@ -233,74 +407,144 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
     setCustomCalories('');
     setCustomProtein('');
     setCustomError(null);
+    setDetectingFood(false);
+    setCustomAutoNote(null);
+  };
+
+  const handleAutoDetectCustomFood = async () => {
+    const query = customName.trim();
+    if (!query) {
+      setCustomError('Enter a food name first (e.g. 1 egg, besan chilla, 250ml milk).');
+      return;
+    }
+
+    setCustomError(null);
+    setCustomAutoNote(null);
+    setDetectingFood(true);
+    try {
+      const res = await fetch('/api/food-lookup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query }),
+      });
+      const dataRes = (await res.json()) as {
+        name?: string;
+        quantity?: number;
+        unit?: 'serving' | 'g' | 'ml';
+        caloriesPerRef?: number;
+        proteinPerRef?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        setCustomError(dataRes.error ?? 'Could not estimate macros right now.');
+        return;
+      }
+
+      if (dataRes.name) setCustomName(dataRes.name);
+      if (dataRes.unit) setCustomUnit(dataRes.unit);
+      if (typeof dataRes.quantity === 'number') {
+        setCustomQty(String(dataRes.quantity));
+      }
+      if (typeof dataRes.caloriesPerRef === 'number') {
+        setCustomCalories(String(dataRes.caloriesPerRef));
+      }
+      if (typeof dataRes.proteinPerRef === 'number') {
+        setCustomProtein(String(dataRes.proteinPerRef));
+      }
+      setCustomAutoNote('AI estimated — feel free to adjust before adding.');
+    } catch {
+      setCustomError('Network error while estimating food macros.');
+    } finally {
+      setDetectingFood(false);
+    }
   };
 
   const handleAddCommonFood = async () => {
     if (!activeModalMeal || !selectedFood || foodQty <= 0) return;
-    const calories = Math.round(selectedFood.calories * foodQty);
-    const protein = Math.round(selectedFood.protein * foodQty * 10) / 10;
+    const { calories, protein } = computeFoodMacros(selectedFood, foodQty);
+    const savedUnitLabel = selectedFood.measureUnit ?? selectedFood.unitLabel;
 
     const newItem: MealLogItem = {
       id: makeMealId(),
       meal: activeModalMeal,
       name: selectedFood.name,
       quantity: foodQty,
-      unitLabel: selectedFood.unitLabel,
+      unitLabel: savedUnitLabel,
       calories,
       protein,
     };
 
-    await persistTodayLogs([...todayLogs, newItem]);
-    setAddedBanner(
-      `Added ${formatQty(foodQty)}× ${selectedFood.name.split(' (')[0]} (${calories} kcal · ${protein}g P)`
-    );
-    setFoodQty(1);
+    await persistSelectedLogs([...selectedLogs, newItem]);
+    const shortName = selectedFood.name.split(' (')[0];
+    const qtyLabel = selectedFood.measureUnit
+      ? `${formatQty(foodQty)} ${selectedFood.measureUnit} ${shortName}`
+      : `${formatQty(foodQty)}× ${shortName}`;
+    setAddedBanner(`Added ${qtyLabel} (${calories} kcal · ${protein}g P)`);
+    setFoodQty(getFoodDefaultAmount(selectedFood));
   };
 
   const handleAddCustomFood = async () => {
     if (!activeModalMeal) return;
     const name = customName.trim();
-    const qty = parseFloat(customQty) || 1;
-    const calPerUnit = parseFloat(customCalories);
-    const proPerUnit = parseFloat(customProtein || '0');
+    const qty = parseFloat(customQty);
+    const calRef = parseFloat(customCalories);
+    const proRef = parseFloat(customProtein || '0');
 
     if (!name) {
       setCustomError('Enter a food name.');
       return;
     }
-    if (Number.isNaN(calPerUnit) || calPerUnit < 0) {
-      setCustomError('Enter valid calories per serving.');
+    if (Number.isNaN(qty) || qty <= 0) {
+      setCustomError(
+        customUnit === 'serving'
+          ? 'Enter a valid quantity.'
+          : `Enter valid ${customUnit} amount.`
+      );
       return;
     }
-    if (Number.isNaN(proPerUnit) || proPerUnit < 0) {
+    if (Number.isNaN(calRef) || calRef < 0) {
+      setCustomError(
+        customUnit === 'serving'
+          ? 'Enter valid calories per serving.'
+          : `Enter valid calories per 100${customUnit}.`
+      );
+      return;
+    }
+    if (Number.isNaN(proRef) || proRef < 0) {
       setCustomError('Enter valid protein grams.');
       return;
     }
 
-    const calories = Math.round(calPerUnit * qty);
-    const protein = Math.round(proPerUnit * qty * 10) / 10;
+    const factor = customUnit === 'serving' ? qty : qty / 100;
+    const calories = Math.round(calRef * factor);
+    const protein = Math.round(proRef * factor * 10) / 10;
 
     const newItem: MealLogItem = {
       id: makeMealId(),
       meal: activeModalMeal,
       name,
       quantity: qty,
-      unitLabel: customUnit.trim() || 'serving',
+      unitLabel: customUnit,
       calories,
       protein,
     };
 
     setCustomError(null);
-    await persistTodayLogs([...todayLogs, newItem]);
-    setAddedBanner(`Added ${formatQty(qty)}× ${name} (${calories} kcal · ${protein}g P)`);
+    await persistSelectedLogs([...selectedLogs, newItem]);
+    const label =
+      customUnit === 'serving'
+        ? `${formatQty(qty)}× ${name}`
+        : `${formatQty(qty)} ${customUnit} ${name}`;
+    setAddedBanner(`Added ${label} (${calories} kcal · ${protein}g P)`);
     setCustomName('');
-    setCustomQty('1');
+    setCustomQty(customUnit === 'serving' ? '1' : '100');
     setCustomCalories('');
     setCustomProtein('');
+    setCustomAutoNote(null);
   };
 
   const handleRemoveMealItem = async (id: string) => {
-    await persistTodayLogs(todayLogs.filter((item) => item.id !== id));
+    await persistSelectedLogs(selectedLogs.filter((item) => item.id !== id));
   };
 
   const handleLogSuggestedMeal = async (meal: MealSlot) => {
@@ -311,9 +555,129 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
       meal,
       ...item,
     }));
-    await persistTodayLogs([...todayLogs, ...additions]);
+    await persistSelectedLogs([...selectedLogs, ...additions]);
     setHubTab('tracker');
   };
+
+  // Loading / Calculating Screen after submitting setup questions
+  if (isCalculating) {
+    const goalOption =
+      FITNESS_GOAL_OPTIONS.find((g) => g.value === goalDraft) ??
+      FITNESS_GOAL_OPTIONS[1];
+    const freqOption =
+      WORKOUT_FREQUENCY_OPTIONS.find((f) => f.value === freqDraft) ??
+      WORKOUT_FREQUENCY_OPTIONS[2];
+
+    const stages = [
+      {
+        label: `Calculating BMR (${weightDraft} kg, ${heightDraft} cm, Age ${ageDraft})`,
+        threshold: 35,
+      },
+      {
+        label: `Applying workout pace (${freqOption.label}) for ${goalOption.label}`,
+        threshold: 72,
+      },
+      {
+        label: 'Building your maintenance, target calories & diet plan',
+        threshold: 100,
+      },
+    ];
+
+    return (
+      <section className="screen tab-screen" aria-label="Calculating fitness plan">
+        <div className="step-top step-top-spaced">
+          <button
+            type="button"
+            className="back"
+            onClick={() => {
+              setIsCalculating(false);
+              setEditingSetup(true);
+            }}
+            aria-label="Go back to edit answers"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
+          <span className="step-label">Analyzing Answers</span>
+        </div>
+
+        <div className="calc-phase">
+          <h2 className="q-title">Calculating your fitness plan...</h2>
+          <p className="q-sub">
+            Turning your details into daily calorie, protein, and diet targets.
+          </p>
+
+          <div className="calc-progress-wrap">
+            <div className="calc-progress-head">
+              <span>{calcProgress >= 100 ? 'Complete' : 'Processing'}</span>
+              <span className="calc-pct">{calcProgress}%</span>
+            </div>
+            <div
+              className="calc-bar"
+              role="progressbar"
+              aria-valuenow={calcProgress}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div
+                className="calc-bar-fill"
+                style={{ width: `${calcProgress}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="calc-steps">
+            {stages.map((stage, idx) => {
+              const prevThreshold = idx === 0 ? 0 : stages[idx - 1].threshold;
+              const stageDone = calcProgress >= stage.threshold;
+              const stageActive = !stageDone && calcProgress >= prevThreshold;
+
+              return (
+                <div
+                  key={stage.label}
+                  className={`calc-step-row${stageDone ? ' done' : stageActive ? ' active' : ''}`}
+                >
+                  <span className="calc-step-icon" aria-hidden="true">
+                    {stageDone && (
+                      <svg
+                        width="12"
+                        height="12"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="#ffffff"
+                        strokeWidth="3.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M5 12l5 5 9-10" />
+                      </svg>
+                    )}
+                  </span>
+                  <span>{stage.label}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="footer-area">
+          <button type="button" className="cta" disabled>
+            Calculating...
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   // First-time Fitness Setup (or Editing Setup)
   if (!isSetupComplete || editingSetup) {
@@ -513,6 +877,31 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
     0,
     Math.round((targets.proteinGrams - totals.protein) * 10) / 10
   );
+  const isViewingToday = selectedDateKey === todayKey;
+  const selectedShortDate = parseDateKey(selectedDateKey).toLocaleDateString(
+    'en-US',
+    { month: 'short', day: 'numeric' }
+  );
+  const todayDateObj = parseDateKey(todayKey);
+  const isAtCurrentCalMonth =
+    calendarMonth.year === todayDateObj.getFullYear() &&
+    calendarMonth.month === todayDateObj.getMonth();
+
+  const calFirstOfMonth = new Date(
+    calendarMonth.year,
+    calendarMonth.month,
+    1
+  );
+  const calDaysInMonth = new Date(
+    calendarMonth.year,
+    calendarMonth.month + 1,
+    0
+  ).getDate();
+  const calLeadingBlanks = calFirstOfMonth.getDay();
+  const calMonthLabel = calFirstOfMonth.toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+  });
 
   return (
     <section className="screen tab-screen" aria-label="Fitness & Nutrition">
@@ -528,12 +917,106 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
         </button>
       </div>
 
+      {/* Date Navigation + Calendar Picker */}
+      <div className="fitness-date-bar" aria-label="Select date">
+        <button
+          type="button"
+          className="fitness-date-nav-btn"
+          aria-label="Previous day"
+          onClick={() =>
+            setSelectedDateKey((prev) => addDaysToKey(prev, -1))
+          }
+        >
+          &lsaquo;
+        </button>
+
+        <button
+          type="button"
+          className="fitness-date-pill"
+          onClick={() => {
+            const d = parseDateKey(selectedDateKey);
+            setCalendarMonth({ year: d.getFullYear(), month: d.getMonth() });
+            setCalendarOpen(true);
+          }}
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+            <line x1="16" y1="2" x2="16" y2="6" />
+            <line x1="8" y1="2" x2="8" y2="6" />
+            <line x1="3" y1="10" x2="21" y2="10" />
+          </svg>
+          <span>{formatDateBarLabel(selectedDateKey, todayKey)}</span>
+        </button>
+
+        <button
+          type="button"
+          className="fitness-date-nav-btn"
+          aria-label="Next day"
+          disabled={isViewingToday}
+          onClick={() =>
+            setSelectedDateKey((prev) => {
+              const next = addDaysToKey(prev, 1);
+              return next > todayKey ? todayKey : next;
+            })
+          }
+        >
+          &rsaquo;
+        </button>
+
+        {!isViewingToday && (
+          <button
+            type="button"
+            className="fitness-today-btn"
+            onClick={() => setSelectedDateKey(todayKey)}
+          >
+            Today
+          </button>
+        )}
+      </div>
+
       {/* Hero Target Summary Card */}
       <div className="fitness-hero-card">
         <div className="fitness-hero-top">
           <div>
-            <div className="fitness-hero-kicker">
-              Daily Target ({goalMeta.shortLabel})
+            <div className="fitness-hero-kicker-row">
+              <div className="fitness-hero-kicker">
+                Daily Target ({goalMeta.shortLabel})
+                {targets.isCustomTarget && (
+                  <span className="fitness-custom-tag">Edited</span>
+                )}
+              </div>
+              <button
+                type="button"
+                className="fitness-hero-edit-btn"
+                aria-label="Edit calorie and protein targets"
+                title="Edit calories & protein targets"
+                onClick={openEditTargetsModal}
+              >
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                </svg>
+              </button>
             </div>
             <div className="fitness-hero-big">
               {targets.targetCalories.toLocaleString()} <span>kcal</span>
@@ -554,11 +1037,15 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
           </div>
         </div>
 
-        {/* Today's Progress Bars */}
+        {/* Selected Day's Progress Bars */}
         <div className="fitness-progress-stack">
           <div className="fitness-progress-item">
             <div className="fitness-progress-head">
-              <span>Calories today</span>
+              <span>
+                {isViewingToday
+                  ? 'Calories today'
+                  : `Calories (${selectedShortDate})`}
+              </span>
               <strong>
                 {totals.calories.toLocaleString()} /{' '}
                 {targets.targetCalories.toLocaleString()} kcal (
@@ -578,7 +1065,11 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
 
           <div className="fitness-progress-item">
             <div className="fitness-progress-head">
-              <span>Protein today</span>
+              <span>
+                {isViewingToday
+                  ? 'Protein today'
+                  : `Protein (${selectedShortDate})`}
+              </span>
               <strong>
                 {totals.protein}g / {targets.proteinGrams}g (
                 {proRemaining > 0 ? `${proRemaining}g left` : 'Target hit!'})
@@ -600,7 +1091,7 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
         </div>
       </div>
 
-      {/* Sub-navigation between Today's Meal Tracker and Suggested Diet */}
+      {/* Sub-navigation between Selected Day's Meal Tracker and Suggested Diet */}
       <div className="fitness-seg" role="tablist" aria-label="Fitness view">
         <button
           type="button"
@@ -609,7 +1100,7 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
           className={`fitness-seg-btn${hubTab === 'tracker' ? ' active' : ''}`}
           onClick={() => setHubTab('tracker')}
         >
-          Today&apos;s Meals
+          {isViewingToday ? "Today's Meals" : `Meals · ${selectedShortDate}`}
         </button>
         <button
           type="button"
@@ -625,7 +1116,7 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
       {hubTab === 'tracker' ? (
         <div className="fitness-meals-stack">
           {MEAL_SLOTS.map((slot) => {
-            const slotItems = todayLogs.filter((item) => item.meal === slot);
+            const slotItems = selectedLogs.filter((item) => item.meal === slot);
             const slotCalories = slotItems.reduce((s, i) => s + i.calories, 0);
             const slotProtein =
               Math.round(slotItems.reduce((s, i) => s + i.protein, 0) * 10) / 10;
@@ -656,7 +1147,7 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
                       <div key={item.id} className="fitness-meal-item">
                         <div className="fitness-meal-item-main">
                           <span className="fitness-meal-item-name">
-                            {formatQty(item.quantity)}× {item.name}
+                            {formatMealItemTitle(item)}
                           </span>
                           <span className="fitness-meal-item-sub">
                             {item.calories} kcal · {item.protein}g protein
@@ -793,6 +1284,9 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
                 <div className="fitness-food-list">
                   {filteredFoods.map((food) => {
                     const isSelected = selectedFood?.id === food.id;
+                    const unitSummary = food.measureUnit
+                      ? `Per ${food.measureAmount} ${food.measureUnit} (enter any ${food.measureUnit})`
+                      : `Per 1 ${food.unitLabel}`;
                     return (
                       <button
                         key={food.id}
@@ -800,14 +1294,12 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
                         className={`fitness-food-row${isSelected ? ' active' : ''}`}
                         onClick={() => {
                           setSelectedFood(food);
-                          setFoodQty(1);
+                          setFoodQty(getFoodDefaultAmount(food));
                         }}
                       >
                         <div>
                           <div className="fitness-food-name">{food.name}</div>
-                          <div className="fitness-food-unit">
-                            Per 1 {food.unitLabel}
-                          </div>
+                          <div className="fitness-food-unit">{unitSummary}</div>
                         </div>
                         <div className="fitness-food-macros">
                           <strong>{food.calories} kcal</strong>
@@ -823,129 +1315,235 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
                   )}
                 </div>
 
-                {selectedFood && (
-                  <div className="fitness-qty-box">
-                    <div className="fitness-qty-top">
-                      <div>
-                        <div className="fitness-food-name">
-                          {selectedFood.name}
+                {selectedFood && (() => {
+                  const preview = computeFoodMacros(selectedFood, foodQty);
+                  const step = selectedFood.measureStep ?? 0.5;
+                  const minAmount = selectedFood.measureUnit ? 5 : 0.5;
+                  const maxAmount = selectedFood.measureUnit ? 3000 : 20;
+                  const presets = selectedFood.measurePresets ?? [1, 2, 3, 4];
+
+                  return (
+                    <div className="fitness-qty-box">
+                      <div className="fitness-qty-top">
+                        <div>
+                          <div className="fitness-food-name">
+                            {selectedFood.name}
+                          </div>
+                          <div className="fitness-food-unit">
+                            {preview.calories} kcal · {preview.protein}g protein
+                          </div>
                         </div>
-                        <div className="fitness-food-unit">
-                          {Math.round(selectedFood.calories * foodQty)} kcal ·{' '}
-                          {Math.round(selectedFood.protein * foodQty * 10) / 10}g
-                          protein
+                        <div className="fitness-qty-stepper">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFoodQty((q) =>
+                                Math.max(
+                                  minAmount,
+                                  Math.round((q - step) * 10) / 10
+                                )
+                              )
+                            }
+                            aria-label="Decrease amount"
+                          >
+                            &minus;
+                          </button>
+                          <div className="fitness-qty-input-wrap">
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min={minAmount}
+                              max={maxAmount}
+                              step={step}
+                              className="fitness-qty-input"
+                              aria-label={
+                                selectedFood.measureUnit
+                                  ? `Amount in ${selectedFood.measureUnit}`
+                                  : 'Quantity'
+                              }
+                              value={foodQty || ''}
+                              onChange={(e) => {
+                                const val = parseFloat(e.target.value);
+                                setFoodQty(
+                                  Number.isNaN(val)
+                                    ? 0
+                                    : Math.min(maxAmount, Math.max(0, val))
+                                );
+                              }}
+                            />
+                            <span className="fitness-qty-unit">
+                              {selectedFood.measureUnit ?? '×'}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFoodQty((q) =>
+                                Math.min(
+                                  maxAmount,
+                                  Math.round((q + step) * 10) / 10
+                                )
+                              )
+                            }
+                            aria-label="Increase amount"
+                          >
+                            +
+                          </button>
                         </div>
                       </div>
-                      <div className="fitness-qty-stepper">
+
+                      <div className="fitness-qty-presets">
+                        {presets.map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            className={`fitness-preset-chip${foodQty === n ? ' active' : ''}`}
+                            onClick={() => setFoodQty(n)}
+                          >
+                            {selectedFood.measureUnit
+                              ? `${n} ${selectedFood.measureUnit}`
+                              : `${n}×`}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="fitness-modal-actions">
                         <button
                           type="button"
-                          onClick={() =>
-                            setFoodQty((q) => Math.max(0.5, Math.round((q - 0.5) * 10) / 10))
-                          }
-                          aria-label="Decrease quantity"
+                          className="cta"
+                          disabled={foodQty <= 0}
+                          onClick={handleAddCommonFood}
                         >
-                          &minus;
+                          Add to {activeModalMeal}
                         </button>
-                        <span>{formatQty(foodQty)}</span>
                         <button
                           type="button"
-                          onClick={() =>
-                            setFoodQty((q) => Math.min(20, Math.round((q + 0.5) * 10) / 10))
-                          }
-                          aria-label="Increase quantity"
+                          className="secondary-btn"
+                          onClick={() => setActiveModalMeal(null)}
                         >
-                          +
+                          Done
                         </button>
                       </div>
                     </div>
-
-                    <div className="fitness-qty-presets">
-                      {[1, 2, 3, 4].map((n) => (
-                        <button
-                          key={n}
-                          type="button"
-                          className={`fitness-preset-chip${foodQty === n ? ' active' : ''}`}
-                          onClick={() => setFoodQty(n)}
-                        >
-                          {n}×
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="fitness-modal-actions">
-                      <button
-                        type="button"
-                        className="cta"
-                        onClick={handleAddCommonFood}
-                      >
-                        Add to {activeModalMeal}
-                      </button>
-                      <button
-                        type="button"
-                        className="secondary-btn"
-                        onClick={() => setActiveModalMeal(null)}
-                      >
-                        Done
-                      </button>
-                    </div>
-                  </div>
-                )}
+                  );
+                })()}
               </>
             ) : (
               <div className="fitness-custom-form">
-                <label className="fitness-input-group">
-                  <span>Food Name</span>
-                  <input
-                    type="text"
-                    placeholder="e.g. Homemade Besan Chilla"
-                    value={customName}
-                    onChange={(e) => setCustomName(e.target.value)}
-                  />
-                </label>
+                <div className="fitness-input-group">
+                  <span>Food or Meal Description</span>
+                  <div className="fitness-detect-row">
+                    <input
+                      type="text"
+                      placeholder="e.g. 1 egg, besan chilla, 250ml milk"
+                      value={customName}
+                      onChange={(e) => {
+                        setCustomName(e.target.value);
+                        setCustomAutoNote(null);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="fitness-detect-btn"
+                      disabled={detectingFood || !customName.trim()}
+                      onClick={handleAutoDetectCustomFood}
+                    >
+                      {detectingFood ? 'Detecting...' : 'Auto-Detect'}
+                    </button>
+                  </div>
+                </div>
+
+                {customAutoNote && (
+                  <div className="fitness-auto-note">{customAutoNote}</div>
+                )}
+
+                <div className="fitness-field-label">Measure in</div>
+                <div className="fitness-pill-row" role="radiogroup" aria-label="Custom food unit">
+                  {(['serving', 'ml', 'g'] as const).map((unit) => (
+                    <button
+                      key={unit}
+                      type="button"
+                      role="radio"
+                      aria-checked={customUnit === unit}
+                      className={`fitness-pill${customUnit === unit ? ' active' : ''}`}
+                      onClick={() => {
+                        setCustomUnit(unit);
+                        setCustomQty(unit === 'serving' ? '1' : '100');
+                      }}
+                    >
+                      {unit === 'serving'
+                        ? 'Servings'
+                        : unit === 'ml'
+                          ? 'ml (Liquid)'
+                          : 'g (Grams)'}
+                    </button>
+                  ))}
+                </div>
 
                 <div className="fitness-metrics-grid">
                   <label className="fitness-input-group">
-                    <span>Quantity</span>
+                    <span>
+                      {customUnit === 'serving'
+                        ? 'Quantity'
+                        : `Amount (${customUnit})`}
+                    </span>
                     <input
                       type="number"
                       inputMode="decimal"
-                      min={0.5}
-                      step="0.5"
+                      min={customUnit === 'serving' ? 0.5 : 1}
+                      step={customUnit === 'serving' ? '0.5' : '10'}
                       value={customQty}
                       onChange={(e) => setCustomQty(e.target.value)}
                     />
                   </label>
                   <label className="fitness-input-group">
-                    <span>Calories / unit</span>
+                    <span>
+                      {customUnit === 'serving'
+                        ? 'kcal / serving'
+                        : `kcal / 100${customUnit}`}
+                    </span>
                     <input
                       type="number"
                       inputMode="numeric"
-                      placeholder="180"
+                      placeholder={customUnit === 'ml' ? '60' : '180'}
                       value={customCalories}
                       onChange={(e) => setCustomCalories(e.target.value)}
                     />
                   </label>
                   <label className="fitness-input-group">
-                    <span>Protein (g) / unit</span>
+                    <span>
+                      {customUnit === 'serving'
+                        ? 'Protein / serv'
+                        : `Protein / 100${customUnit}`}
+                    </span>
                     <input
                       type="number"
                       inputMode="decimal"
-                      placeholder="8"
+                      placeholder={customUnit === 'ml' ? '3.2' : '8'}
                       value={customProtein}
                       onChange={(e) => setCustomProtein(e.target.value)}
                     />
                   </label>
                 </div>
 
-                <label className="fitness-input-group">
-                  <span>Unit label (optional)</span>
-                  <input
-                    type="text"
-                    placeholder="serving / piece / bowl"
-                    value={customUnit}
-                    onChange={(e) => setCustomUnit(e.target.value)}
-                  />
-                </label>
+                {customCalories && !Number.isNaN(parseFloat(customCalories)) && (
+                  <div className="fitness-food-unit" style={{ fontWeight: 600 }}>
+                    Total:{' '}
+                    {Math.round(
+                      parseFloat(customCalories) *
+                        ((parseFloat(customQty) || 0) /
+                          (customUnit === 'serving' ? 1 : 100))
+                    )}{' '}
+                    kcal ·{' '}
+                    {Math.round(
+                      parseFloat(customProtein || '0') *
+                        ((parseFloat(customQty) || 0) /
+                          (customUnit === 'serving' ? 1 : 100)) *
+                        10
+                    ) / 10}
+                    g protein
+                  </div>
+                )}
 
                 {customError && (
                   <div className="auth-error" role="alert">
@@ -971,6 +1569,227 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Fitness Meal History Calendar Modal */}
+      {calendarOpen && (
+        <div
+          className="modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Fitness meal history calendar"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setCalendarOpen(false);
+          }}
+        >
+          <div className="calendar-modal-card">
+            <div className="card-head-row">
+              <div>
+                <h3 className="card-head-title" style={{ fontSize: '18px' }}>
+                  Meal Calendar
+                </h3>
+                <span className="card-head-meta">{calMonthLabel}</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <button
+                  type="button"
+                  className="fitness-date-nav-btn"
+                  aria-label="Previous month"
+                  onClick={() =>
+                    setCalendarMonth((prev) =>
+                      prev.month === 0
+                        ? { year: prev.year - 1, month: 11 }
+                        : { year: prev.year, month: prev.month - 1 }
+                    )
+                  }
+                >
+                  &lsaquo;
+                </button>
+                <button
+                  type="button"
+                  className="fitness-date-nav-btn"
+                  aria-label="Next month"
+                  disabled={isAtCurrentCalMonth}
+                  onClick={() =>
+                    setCalendarMonth((prev) =>
+                      prev.month === 11
+                        ? { year: prev.year + 1, month: 0 }
+                        : { year: prev.year, month: prev.month + 1 }
+                    )
+                  }
+                >
+                  &rsaquo;
+                </button>
+                <button
+                  type="button"
+                  className="icon-pill-btn"
+                  onClick={() => setCalendarOpen(false)}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+
+            <div className="calendar-weekdays" aria-hidden="true">
+              {CALENDAR_WEEKDAYS.map((w) => (
+                <span key={w}>{w}</span>
+              ))}
+            </div>
+
+            <div className="calendar-grid-7">
+              {Array.from({ length: calLeadingBlanks }, (_, i) => (
+                <div key={`cal-blank-${i}`} aria-hidden="true" />
+              ))}
+
+              {Array.from({ length: calDaysInMonth }, (_, idx) => {
+                const dayNum = idx + 1;
+                const cellDate = new Date(
+                  calendarMonth.year,
+                  calendarMonth.month,
+                  dayNum
+                );
+                const key = toDateKey(cellDate);
+                const logs = data.fitnessLogs?.[key] ?? [];
+                const dayCal = logs.reduce((sum, item) => sum + item.calories, 0);
+                const isToday = key === todayKey;
+                const isFuture = key > todayKey;
+                const isSelected = key === selectedDateKey;
+                const hasLogs = logs.length > 0;
+
+                let cls = 'cal-day-cell fitness-cal-day';
+                if (hasLogs) cls += ' clean';
+                else if (isToday) cls += ' today';
+                else if (isFuture) cls += ' future';
+                if (isSelected) cls += ' selected';
+
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    disabled={isFuture}
+                    className={cls}
+                    onClick={() => {
+                      setSelectedDateKey(key);
+                      setCalendarOpen(false);
+                    }}
+                  >
+                    <span className="cal-day-num">{dayNum}</span>
+                    {hasLogs && (
+                      <span className="fitness-cal-kcal">
+                        {formatCalShort(dayCal)}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="fitness-cal-footer">
+              <span>
+                Viewing <strong>{formatDateBarLabel(selectedDateKey, todayKey)}</strong>:{' '}
+                {totals.calories.toLocaleString()} kcal · {totals.protein}g protein
+              </span>
+              {!isViewingToday && (
+                <button
+                  type="button"
+                  className="fitness-today-btn"
+                  onClick={() => {
+                    setSelectedDateKey(todayKey);
+                    setCalendarOpen(false);
+                  }}
+                >
+                  Jump to Today
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Calorie & Protein Targets Modal */}
+      {editTargetsOpen && (
+        <div
+          className="modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit calorie and protein targets"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditTargetsOpen(false);
+          }}
+        >
+          <div className="modal-card fitness-modal-card">
+            <div className="fitness-modal-head">
+              <div>
+                <h3 className="q-title" style={{ fontSize: '21px', marginBottom: '2px' }}>
+                  Edit Daily Targets
+                </h3>
+                <p className="fitness-modal-sub">
+                  Calculated baseline: {targets.autoCalories.toLocaleString()} kcal ·{' '}
+                  {targets.autoProteinGrams}g protein
+                </p>
+              </div>
+              <button
+                type="button"
+                className="fitness-remove-btn"
+                aria-label="Close edit targets modal"
+                onClick={() => setEditTargetsOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="fitness-custom-form">
+              <div className="fitness-targets-edit-grid">
+                <label className="fitness-input-group">
+                  <span>Daily Calories (kcal)</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={800}
+                    max={8000}
+                    step={10}
+                    value={customCalDraft}
+                    onChange={(e) => setCustomCalDraft(e.target.value)}
+                  />
+                </label>
+                <label className="fitness-input-group">
+                  <span>Daily Protein (g)</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={20}
+                    max={500}
+                    value={customProDraft}
+                    onChange={(e) => setCustomProDraft(e.target.value)}
+                  />
+                </label>
+              </div>
+
+              {targetEditError && (
+                <div className="auth-error" role="alert">
+                  {targetEditError}
+                </div>
+              )}
+
+              <div className="fitness-modal-actions">
+                <button
+                  type="button"
+                  className="cta"
+                  onClick={handleSaveCustomTargets}
+                >
+                  Save Targets
+                </button>
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  onClick={handleResetCustomTargets}
+                >
+                  Reset Auto
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
