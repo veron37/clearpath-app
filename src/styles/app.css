@@ -2081,8 +2081,8 @@ body {
   margin-top: 12px;
   padding: 10px 12px;
   border-radius: 14px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2099,20 +2099,20 @@ body {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--green-deep);
+  background: #9adab0;
   flex: none;
-  box-shadow: 0 0 0 3px rgba(24, 78, 67, 0.15);
+  box-shadow: 0 0 0 3px rgba(154, 218, 176, 0.22);
 }
 
 .midnight-clock-title {
   font-size: 12.5px;
   font-weight: 700;
-  color: var(--text-main);
+  color: #ffffff;
 }
 
 .midnight-clock-sub {
   font-size: 11px;
-  color: var(--text-muted);
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .midnight-clock-timer {
@@ -2126,13 +2126,13 @@ body {
   font-family: 'DM Sans', system-ui, sans-serif;
   font-size: 14.5px;
   font-weight: 700;
-  color: var(--green-deep);
+  color: #9adab0;
   font-variant-numeric: tabular-nums;
 }
 
 .midnight-clock-unit {
   font-size: 10.5px;
-  color: var(--text-soft);
+  color: rgba(255, 255, 255, 0.68);
 }
 
 /* Past/Today Day Editor Bar */
@@ -3418,10 +3418,6 @@ body {
   background: rgba(224, 160, 108, 0.18);
   border-color: #c98652;
   color: #f4be91;
-}
-
-:root[data-theme='dark'] .midnight-clock-value {
-  color: #8fd1a6;
 }
 
 :root[data-theme='dark'] .admin-danger-btn {
