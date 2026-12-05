@@ -34,6 +34,11 @@ export interface MealLogItem {
   protein: number;
 }
 
+export interface WeightLogEntry {
+  date: string; // YYYY-MM-DD
+  weightKg: number;
+}
+
 export interface OnboardingData {
   goal?: GoalOption;
   age?: number;
@@ -57,6 +62,8 @@ export interface OnboardingData {
   homeWidgets?: HomeWidgetId[];
   fitness?: FitnessProfile;
   fitnessLogs?: Record<string, MealLogItem[]>; // YYYY-MM-DD -> logged meals
+  waterLogs?: Record<string, number>; // YYYY-MM-DD -> ml drank
+  weightLogs?: WeightLogEntry[];
   signatureDataUrl?: string;
   signedAt?: string;
   createdAt?: string;

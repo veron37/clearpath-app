@@ -6277,3 +6277,164 @@ body {
 :root[data-theme='dark'] .fitness-auto-note {
   color: #9adab0;
 }
+
+/* Water Tracker, Repeat Yesterday, Editable Meal Rows & Weight Chart */
+.fitness-bar-fill.fitness-bar-water {
+  background: #8fd3e8;
+}
+
+.fitness-water-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.fitness-water-chip {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font: 600 11.5px/1 'DM Sans', system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.fitness-water-chip:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.fitness-meal-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fitness-repeat-btn {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  font: 600 12px/1 'DM Sans', system-ui, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.fitness-repeat-btn:hover {
+  border-color: var(--green-sage);
+  background: var(--bg-selected);
+}
+
+.fitness-meal-item-clickable {
+  cursor: pointer;
+  transition: background 0.14s;
+}
+
+.fitness-meal-item-clickable:hover {
+  background: var(--bg-selected);
+}
+
+.fitness-hero-weight {
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.fitness-hero-weight-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  color: #ffffff;
+  padding: 2px 0;
+  cursor: pointer;
+}
+
+.fitness-hero-weight-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.fitness-hero-weight-label strong {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.fitness-hero-chevron {
+  color: rgba(255, 255, 255, 0.85);
+  transition: transform 0.2s ease;
+  flex: none;
+}
+
+.fitness-hero-chevron.open {
+  transform: rotate(180deg);
+}
+
+.fitness-hero-weight-panel {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fitness-hero-weight-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fitness-hero-weight-form input {
+  width: 82px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font: 700 13px/1 'DM Sans', system-ui, sans-serif;
+  outline: none;
+}
+
+.fitness-hero-weight-form span {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.fitness-hero-weight-chart {
+  padding-top: 4px;
+}
+
+.fitness-hero-weight-svg {
+  width: 100%;
+  height: 56px;
+  color: #9adab0;
+  overflow: visible;
+}
+
+.fitness-hero-weight-svg circle {
+  fill: #ffffff;
+}
+
+.fitness-hero-weight-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.fitness-hero-weight-empty {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.82);
+}

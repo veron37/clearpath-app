@@ -12,6 +12,7 @@ import type {
   NoteItem,
   OnboardingData,
   ThemeMode,
+  WeightLogEntry,
 } from '../types/onboarding';
 import { computeMissionStats, toArray } from './mission';
 
@@ -135,6 +136,10 @@ export async function fetchUserBundle(
     ?.clearpath_fitness as FitnessProfile | undefined;
   const metaFitnessLogs = userAuthRes.data.user?.user_metadata
     ?.clearpath_fitness_logs as Record<string, MealLogItem[]> | undefined;
+  const metaWaterLogs = userAuthRes.data.user?.user_metadata
+    ?.clearpath_water_logs as Record<string, number> | undefined;
+  const metaWeightLogs = userAuthRes.data.user?.user_metadata
+    ?.clearpath_weight_logs as WeightLogEntry[] | undefined;
   const metaTheme = userAuthRes.data.user?.user_metadata?.clearpath_theme as
     | ThemeMode
     | undefined;
@@ -152,6 +157,13 @@ export async function fetchUserBundle(
     metaFitnessLogs && typeof metaFitnessLogs === 'object'
       ? metaFitnessLogs
       : undefined;
+  const resolvedWaterLogs =
+    metaWaterLogs && typeof metaWaterLogs === 'object'
+      ? metaWaterLogs
+      : undefined;
+  const resolvedWeightLogs = Array.isArray(metaWeightLogs)
+    ? metaWeightLogs
+    : undefined;
   const resolvedTheme =
     metaTheme === 'light' || metaTheme === 'dark'
       ? metaTheme
@@ -180,6 +192,8 @@ export async function fetchUserBundle(
         homeWidgets: resolvedHomeWidgets,
         fitness: resolvedFitness,
         fitnessLogs: resolvedFitnessLogs,
+        waterLogs: resolvedWaterLogs,
+        weightLogs: resolvedWeightLogs,
         signatureDataUrl: profile.signature_data_url ?? undefined,
         signedAt: profile.signed_at ?? undefined,
         createdAt: profile.created_at,
@@ -191,6 +205,8 @@ export async function fetchUserBundle(
         homeWidgets: resolvedHomeWidgets,
         fitness: resolvedFitness,
         fitnessLogs: resolvedFitnessLogs,
+        waterLogs: resolvedWaterLogs,
+        weightLogs: resolvedWeightLogs,
       };
 
   const mission: MissionState = missionRow
@@ -227,6 +243,18 @@ function buildMetadataPatch(data: Partial<OnboardingData>): Record<string, unkno
       .sort(([a], [b]) => b.localeCompare(a))
       .slice(0, 14);
     metaPatch.clearpath_fitness_logs = Object.fromEntries(recentEntries);
+  }
+  if (data.waterLogs !== undefined) {
+    const recentWater = Object.entries(data.waterLogs)
+      .sort(([a], [b]) => b.localeCompare(a))
+      .slice(0, 14);
+    metaPatch.clearpath_water_logs = Object.fromEntries(recentWater);
+  }
+  if (data.weightLogs !== undefined) {
+    metaPatch.clearpath_weight_logs = data.weightLogs
+      .slice()
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-30);
   }
   return metaPatch;
 }

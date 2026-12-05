@@ -1,7 +1,8 @@
-import { lookupFoodNutrition } from '../lib/geminiFood.js';
+import { authorizeFoodLookup, lookupFoodNutrition } from '../lib/geminiFood.js';
 
 interface VercelReq {
   method?: string;
+  headers?: Record<string, string | string[] | undefined>;
   body?: unknown;
 }
 
@@ -13,6 +14,25 @@ interface VercelRes {
 export default async function handler(req: VercelReq, res: VercelRes) {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });
+    return;
+  }
+
+  const rawAuth = req.headers?.authorization;
+  const authHeader = Array.isArray(rawAuth) ? rawAuth[0] : rawAuth;
+  const rawFwd = req.headers?.['x-forwarded-for'];
+  const clientIp = (Array.isArray(rawFwd) ? rawFwd[0] : rawFwd)
+    ?.split(',')[0]
+    ?.trim();
+
+  const authCheck = await authorizeFoodLookup({
+    authHeader,
+    clientIp,
+    supabaseUrl: process.env.VITE_SUPABASE_URL,
+    supabaseAnonKey: process.env.VITE_SUPABASE_ANON_KEY,
+  });
+
+  if (!authCheck.ok) {
+    res.status(authCheck.status).json({ error: authCheck.error });
     return;
   }
 

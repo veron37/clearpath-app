@@ -9,6 +9,61 @@ export interface FoodLookupResult {
 const GEMINI_ENDPOINT =
   'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
 
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+export async function authorizeFoodLookup(params: {
+  authHeader?: string;
+  clientIp?: string;
+  supabaseUrl?: string;
+  supabaseAnonKey?: string;
+}): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const ip = params.clientIp || 'local';
+  const now = Date.now();
+  const bucket = rateBuckets.get(ip);
+  if (!bucket || now > bucket.resetAt) {
+    rateBuckets.set(ip, { count: 1, resetAt: now + 60_000 });
+  } else if (bucket.count >= 25) {
+    return {
+      ok: false,
+      status: 429,
+      error: 'Too many lookups right now. Wait a minute and try again.',
+    };
+  } else {
+    bucket.count += 1;
+  }
+
+  if (params.supabaseUrl && params.supabaseAnonKey) {
+    const rawAuth = params.authHeader ?? '';
+    const token = rawAuth.startsWith('Bearer ') ? rawAuth.slice(7).trim() : '';
+    if (!token) {
+      return {
+        ok: false,
+        status: 401,
+        error: 'Sign in via Profile to use AI food lookup.',
+      };
+    }
+
+    const verifyRes = await fetch(
+      `${params.supabaseUrl.replace(/\/$/, '')}/auth/v1/user`,
+      {
+        headers: {
+          apikey: params.supabaseAnonKey,
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+    if (!verifyRes.ok) {
+      return {
+        ok: false,
+        status: 401,
+        error: 'Session expired. Please sign in again to use AI food lookup.',
+      };
+    }
+  }
+
+  return { ok: true };
+}
+
 export async function lookupFoodNutrition(
   rawQuery: string,
   apiKey: string

@@ -11,12 +11,14 @@ import {
   type FoodCategory,
   type FoodItemSpec,
 } from '../data/fitness';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type {
   FitnessGoal,
   GenderOption,
   MealLogItem,
   MealSlot,
   OnboardingData,
+  WeightLogEntry,
   WorkoutFrequency,
 } from '../types/onboarding';
 import {
@@ -157,6 +159,17 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
   const [customError, setCustomError] = useState<string | null>(null);
   const [detectingFood, setDetectingFood] = useState(false);
   const [customAutoNote, setCustomAutoNote] = useState<string | null>(null);
+
+  // Edit logged food item modal state
+  const [editingItem, setEditingItem] = useState<MealLogItem | null>(null);
+  const [editItemQty, setEditItemQty] = useState<number>(1);
+
+  // Weight check-in draft state
+  const [weightExpanded, setWeightExpanded] = useState(false);
+  const [newWeightDraft, setNewWeightDraft] = useState(
+    String(data.weightKg ?? 70)
+  );
+  const [weightSavedBanner, setWeightSavedBanner] = useState(false);
 
   const autoCapturedFields = useMemo(() => {
     const captured: string[] = [];
@@ -431,9 +444,24 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
     setCustomAutoNote(null);
     setDetectingFood(true);
     try {
+      let accessToken = '';
+      if (isSupabaseConfigured && supabase) {
+        const { data: sessionData } = await supabase.auth.getSession();
+        accessToken = sessionData.session?.access_token ?? '';
+        if (!accessToken) {
+          setCustomError(
+            'Sign in from Profile to use AI Auto-Detect, or enter calories manually.'
+          );
+          return;
+        }
+      }
+
       const res = await fetch('/api/food-lookup', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
         body: JSON.stringify({ query }),
       });
       const rawText = await res.text();
@@ -560,6 +588,81 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
 
   const handleRemoveMealItem = async (id: string) => {
     await persistSelectedLogs(selectedLogs.filter((item) => item.id !== id));
+  };
+
+  const handleOpenEditItem = (item: MealLogItem) => {
+    setEditingItem(item);
+    setEditItemQty(item.quantity);
+  };
+
+  const handleSaveEditedItem = async () => {
+    if (!editingItem || editItemQty <= 0) return;
+    const baseQty = editingItem.quantity > 0 ? editingItem.quantity : 1;
+    const ratio = editItemQty / baseQty;
+    const updatedItem: MealLogItem = {
+      ...editingItem,
+      quantity: Math.round(editItemQty * 10) / 10,
+      calories: Math.round(editingItem.calories * ratio),
+      protein: Math.round(editingItem.protein * ratio * 10) / 10,
+    };
+    await persistSelectedLogs(
+      selectedLogs.map((item) => (item.id === editingItem.id ? updatedItem : item))
+    );
+    setEditingItem(null);
+  };
+
+  const handleCopyYesterdayMeal = async (slot: MealSlot) => {
+    const yesterdayKey = addDaysToKey(selectedDateKey, -1);
+    const yesterdayItems = (data.fitnessLogs?.[yesterdayKey] ?? []).filter(
+      (item) => item.meal === slot
+    );
+    if (yesterdayItems.length === 0) return;
+    const cloned: MealLogItem[] = yesterdayItems.map((item) => ({
+      ...item,
+      id: makeMealId(),
+      meal: slot,
+    }));
+    await persistSelectedLogs([...selectedLogs, ...cloned]);
+  };
+
+  const handleAdjustWater = async (deltaMl: number) => {
+    const currentLogs = { ...(data.waterLogs ?? {}) };
+    const currentVal = currentLogs[selectedDateKey] ?? 0;
+    const nextVal = Math.max(0, Math.min(8000, currentVal + deltaMl));
+    if (nextVal === 0) {
+      delete currentLogs[selectedDateKey];
+    } else {
+      currentLogs[selectedDateKey] = nextVal;
+    }
+    const trimmed = Object.fromEntries(
+      Object.entries(currentLogs)
+        .sort(([a], [b]) => b.localeCompare(a))
+        .slice(0, 365)
+    );
+    await onSaveProfile({ waterLogs: trimmed });
+  };
+
+  const handleSaveWeightLog = async () => {
+    const parsed = parseFloat(newWeightDraft);
+    if (Number.isNaN(parsed) || parsed < 30 || parsed > 250) return;
+    const rounded = Math.round(parsed * 10) / 10;
+    const existingList = [...(data.weightLogs ?? [])];
+    const withoutDate = existingList.filter((w) => w.date !== selectedDateKey);
+    const nextWeights: WeightLogEntry[] = [
+      ...withoutDate,
+      { date: selectedDateKey, weightKg: rounded },
+    ]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-60);
+
+    const latestWeight = nextWeights[nextWeights.length - 1]?.weightKg;
+    const patch: Partial<OnboardingData> = { weightLogs: nextWeights };
+    if (latestWeight !== undefined && latestWeight !== data.weightKg) {
+      patch.weightKg = latestWeight;
+    }
+
+    await onSaveProfile(patch);
+    setWeightSavedBanner(true);
   };
 
   const handleLogSuggestedMeal = async (meal: MealSlot) => {
@@ -892,6 +995,42 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
     0,
     Math.round((targets.proteinGrams - totals.protein) * 10) / 10
   );
+  const waterGoalMl = Math.min(
+    4500,
+    Math.max(2000, Math.round(((data.weightKg ?? 70) * 35) / 250) * 250)
+  );
+  const selectedWaterMl = data.waterLogs?.[selectedDateKey] ?? 0;
+  const waterPct = Math.min(
+    100,
+    Math.round((selectedWaterMl / Math.max(1, waterGoalMl)) * 100)
+  );
+  const yesterdayKey = addDaysToKey(selectedDateKey, -1);
+  const yesterdayLogs = data.fitnessLogs?.[yesterdayKey] ?? [];
+  const weightHistory = useMemo(() => {
+    const list = [...(data.weightLogs ?? [])].sort((a, b) =>
+      a.date.localeCompare(b.date)
+    );
+    return list;
+  }, [data.weightLogs]);
+
+  const selectedDateWeight = weightHistory.find(
+    (w) => w.date === selectedDateKey
+  )?.weightKg;
+  const fallbackWeightForDate = [...weightHistory]
+    .reverse()
+    .find((w) => w.date <= selectedDateKey)?.weightKg;
+  const displayWeightForDate =
+    selectedDateWeight ?? fallbackWeightForDate ?? data.weightKg ?? 70;
+
+  useEffect(() => {
+    setNewWeightDraft(String(displayWeightForDate));
+  }, [selectedDateKey, displayWeightForDate]);
+
+  useEffect(() => {
+    if (!weightSavedBanner) return;
+    const id = window.setTimeout(() => setWeightSavedBanner(false), 1800);
+    return () => window.clearTimeout(id);
+  }, [weightSavedBanner]);
   const isViewingToday = selectedDateKey === todayKey;
   const selectedShortDate = parseDateKey(selectedDateKey).toLocaleDateString(
     'en-US',
@@ -1097,6 +1236,207 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
               />
             </div>
           </div>
+
+          <div className="fitness-progress-item">
+            <div className="fitness-progress-head">
+              <span>
+                {isViewingToday
+                  ? 'Water today'
+                  : `Water (${selectedShortDate})`}
+              </span>
+              <strong>
+                {selectedWaterMl.toLocaleString()} /{' '}
+                {waterGoalMl.toLocaleString()} ml
+              </strong>
+            </div>
+            <div className="fitness-bar-track">
+              <div
+                className="fitness-bar-fill fitness-bar-water"
+                style={{ width: `${waterPct}%` }}
+              />
+            </div>
+            <div className="fitness-water-actions">
+              <button
+                type="button"
+                className="fitness-water-chip"
+                onClick={() => handleAdjustWater(250)}
+              >
+                +250 ml
+              </button>
+              <button
+                type="button"
+                className="fitness-water-chip"
+                onClick={() => handleAdjustWater(500)}
+              >
+                +500 ml
+              </button>
+              {selectedWaterMl > 0 && (
+                <button
+                  type="button"
+                  className="fitness-water-chip"
+                  onClick={() => handleAdjustWater(-250)}
+                >
+                  &minus;250 ml
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Collapsible Weight Progress inside Main Card */}
+          <div className="fitness-hero-weight">
+            <button
+              type="button"
+              className="fitness-hero-weight-toggle"
+              aria-expanded={weightExpanded}
+              onClick={() => {
+                setNewWeightDraft(String(displayWeightForDate));
+                setWeightExpanded((v) => !v);
+              }}
+            >
+              <span className="fitness-hero-weight-label">
+                <span>Weight progress</span>
+                <strong>
+                  {isViewingToday
+                    ? `${data.weightKg ?? 70} kg`
+                    : selectedDateWeight !== undefined
+                      ? `${selectedShortDate}: ${selectedDateWeight} kg`
+                      : `Latest: ${data.weightKg ?? 70} kg`}
+                  {weightHistory.length >= 2 && (() => {
+                    const diff =
+                      Math.round(
+                        (weightHistory[weightHistory.length - 1].weightKg -
+                          weightHistory[0].weightKg) *
+                          10
+                      ) / 10;
+                    const sign = diff > 0 ? '+' : '';
+                    return ` · ${sign}${diff} kg`;
+                  })()}
+                </strong>
+              </span>
+              <svg
+                className={`fitness-hero-chevron${weightExpanded ? ' open' : ''}`}
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+
+            {weightExpanded && (
+              <div className="fitness-hero-weight-panel">
+                <div className="fitness-hero-weight-form">
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={30}
+                    max={250}
+                    step="0.1"
+                    aria-label="Log weight in kg"
+                    value={newWeightDraft}
+                    onChange={(e) => setNewWeightDraft(e.target.value)}
+                  />
+                  <span>kg</span>
+                  <button
+                    type="button"
+                    className="fitness-water-chip"
+                    onClick={handleSaveWeightLog}
+                  >
+                    {weightSavedBanner
+                      ? 'Saved ✓'
+                      : isViewingToday
+                        ? 'Save Today'
+                        : `Save (${selectedShortDate})`}
+                  </button>
+                </div>
+
+                {weightHistory.length > 0 ? (
+                  (() => {
+                    const recent = weightHistory.slice(-10);
+                    const weights = recent.map((w) => w.weightKg);
+                    const minW = Math.min(...weights);
+                    const maxW = Math.max(...weights);
+                    const span = Math.max(0.5, maxW - minW);
+                    const width = 280;
+                    const height = 56;
+                    const padX = 12;
+                    const padY = 10;
+
+                    const pts = recent.map((entry, idx) => {
+                      const x =
+                        recent.length === 1
+                          ? width / 2
+                          : padX + (idx / (recent.length - 1)) * (width - padX * 2);
+                      const y =
+                        padY +
+                        (1 - (entry.weightKg - minW) / span) * (height - padY * 2);
+                      return { x, y, ...entry };
+                    });
+                    const polyline = pts.map((p) => `${p.x},${p.y}`).join(' ');
+
+                    return (
+                      <div className="fitness-hero-weight-chart">
+                        <svg
+                          viewBox={`0 0 ${width} ${height}`}
+                          className="fitness-hero-weight-svg"
+                          aria-label="Weight trend chart"
+                        >
+                          {pts.length >= 2 && (
+                            <polyline
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.4"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              points={polyline}
+                            />
+                          )}
+                          {pts.map((p) => (
+                            <circle
+                              key={p.date}
+                              cx={p.x}
+                              cy={p.y}
+                              r={p.date === selectedDateKey ? 5 : 3.5}
+                            />
+                          ))}
+                        </svg>
+                        <div className="fitness-hero-weight-ticks">
+                          <span>
+                            {parseDateKey(recent[0].date).toLocaleDateString(
+                              'en-US',
+                              { month: 'short', day: 'numeric' }
+                            )}
+                            : {recent[0].weightKg} kg
+                          </span>
+                          {recent.length > 1 && (
+                            <span>
+                              {parseDateKey(
+                                recent[recent.length - 1].date
+                              ).toLocaleDateString('en-US', {
+                                month: 'short',
+                                day: 'numeric',
+                              })}
+                              : {recent[recent.length - 1].weightKg} kg
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()
+                ) : (
+                  <div className="fitness-hero-weight-empty">
+                    Log today&apos;s weight above to start tracking your progress graph.
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="fitness-macro-row">
@@ -1132,6 +1472,9 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
         <div className="fitness-meals-stack">
           {MEAL_SLOTS.map((slot) => {
             const slotItems = selectedLogs.filter((item) => item.meal === slot);
+            const yesterdaySlotItems = yesterdayLogs.filter(
+              (item) => item.meal === slot
+            );
             const slotCalories = slotItems.reduce((s, i) => s + i.calories, 0);
             const slotProtein =
               Math.round(slotItems.reduce((s, i) => s + i.protein, 0) * 10) / 10;
@@ -1147,32 +1490,59 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
                         : 'Nothing added yet'}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="fitness-add-btn"
-                    onClick={() => openMealModal(slot)}
-                  >
-                    + Add
-                  </button>
+                  <div className="fitness-meal-head-actions">
+                    {slotItems.length === 0 && yesterdaySlotItems.length > 0 && (
+                      <button
+                        type="button"
+                        className="fitness-repeat-btn"
+                        onClick={() => handleCopyYesterdayMeal(slot)}
+                      >
+                        Copy Yesterday
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="fitness-add-btn"
+                      onClick={() => openMealModal(slot)}
+                    >
+                      + Add
+                    </button>
+                  </div>
                 </div>
 
                 {slotItems.length > 0 && (
                   <div className="fitness-meal-items">
                     {slotItems.map((item) => (
-                      <div key={item.id} className="fitness-meal-item">
+                      <div
+                        key={item.id}
+                        className="fitness-meal-item fitness-meal-item-clickable"
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`Edit ${item.name}`}
+                        onClick={() => handleOpenEditItem(item)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleOpenEditItem(item);
+                          }
+                        }}
+                      >
                         <div className="fitness-meal-item-main">
                           <span className="fitness-meal-item-name">
                             {formatMealItemTitle(item)}
                           </span>
                           <span className="fitness-meal-item-sub">
-                            {item.calories} kcal · {item.protein}g protein
+                            {item.calories} kcal · {item.protein}g protein · Tap to edit
                           </span>
                         </div>
                         <button
                           type="button"
                           className="fitness-remove-btn"
                           aria-label={`Remove ${item.name}`}
-                          onClick={() => handleRemoveMealItem(item.id)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleRemoveMealItem(item.id);
+                          }}
                         >
                           ✕
                         </button>
@@ -1816,6 +2186,124 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
           </div>
         </div>
       )}
+
+      {/* Edit Logged Meal Item Modal */}
+      {editingItem && (() => {
+        const baseQty = editingItem.quantity > 0 ? editingItem.quantity : 1;
+        const ratio = Math.max(0, editItemQty) / baseQty;
+        const previewCal = Math.round(editingItem.calories * ratio);
+        const previewPro = Math.round(editingItem.protein * ratio * 10) / 10;
+        const isMeasured = editingItem.unitLabel === 'ml' || editingItem.unitLabel === 'g';
+        const step = isMeasured ? 25 : 0.5;
+        const minVal = isMeasured ? 5 : 0.5;
+        const maxVal = isMeasured ? 3000 : 30;
+
+        return (
+          <div
+            className="modal-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Edit ${editingItem.name}`}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setEditingItem(null);
+            }}
+          >
+            <div className="modal-card fitness-modal-card">
+              <div className="fitness-modal-head">
+                <div>
+                  <h3 className="q-title" style={{ fontSize: '20px', marginBottom: '2px' }}>
+                    Edit {editingItem.name}
+                  </h3>
+                  <p className="fitness-modal-sub">
+                    {previewCal} kcal · {previewPro}g protein ({editingItem.meal})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="fitness-remove-btn"
+                  aria-label="Close edit item modal"
+                  onClick={() => setEditingItem(null)}
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="fitness-qty-box">
+                <div className="fitness-qty-top">
+                  <span className="fitness-food-name">
+                    {isMeasured ? `Amount (${editingItem.unitLabel})` : 'Quantity'}
+                  </span>
+                  <div className="fitness-qty-stepper">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditItemQty((q) =>
+                          Math.max(minVal, Math.round((q - step) * 10) / 10)
+                        )
+                      }
+                      aria-label="Decrease quantity"
+                    >
+                      &minus;
+                    </button>
+                    <div className="fitness-qty-input-wrap">
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={minVal}
+                        max={maxVal}
+                        step={step}
+                        className="fitness-qty-input"
+                        value={editItemQty || ''}
+                        onChange={(e) => {
+                          const v = parseFloat(e.target.value);
+                          setEditItemQty(
+                            Number.isNaN(v) ? 0 : Math.min(maxVal, Math.max(0, v))
+                          );
+                        }}
+                      />
+                      <span className="fitness-qty-unit">
+                        {isMeasured ? editingItem.unitLabel : '×'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditItemQty((q) =>
+                          Math.min(maxVal, Math.round((q + step) * 10) / 10)
+                        )
+                      }
+                      aria-label="Increase quantity"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                <div className="fitness-modal-actions">
+                  <button
+                    type="button"
+                    className="cta"
+                    disabled={editItemQty <= 0}
+                    onClick={handleSaveEditedItem}
+                  >
+                    Save Changes
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={async () => {
+                      await handleRemoveMealItem(editingItem.id);
+                      setEditingItem(null);
+                    }}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </section>
   );
 }

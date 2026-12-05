@@ -99,6 +99,49 @@ function loadSavedTab(): ScreenId {
   return 'dashboard';
 }
 
+function mergeOnboardingWithLocal(
+  cloud: OnboardingData,
+  local: OnboardingData
+): OnboardingData {
+  const mergedFitnessLogs =
+    cloud.fitnessLogs || local.fitnessLogs
+      ? {
+          ...(local.fitnessLogs ?? {}),
+          ...(cloud.fitnessLogs ?? {}),
+        }
+      : undefined;
+  const mergedWaterLogs =
+    cloud.waterLogs || local.waterLogs
+      ? {
+          ...(local.waterLogs ?? {}),
+          ...(cloud.waterLogs ?? {}),
+        }
+      : undefined;
+
+  let mergedWeightLogs = cloud.weightLogs ?? local.weightLogs;
+  if (cloud.weightLogs && local.weightLogs) {
+    const byDate = new Map<string, number>();
+    for (const w of local.weightLogs) byDate.set(w.date, w.weightKg);
+    for (const w of cloud.weightLogs) byDate.set(w.date, w.weightKg);
+    mergedWeightLogs = Array.from(byDate.entries())
+      .map(([date, weightKg]) => ({ date, weightKg }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  return {
+    ...cloud,
+    theme: cloud.theme ?? local.theme,
+    notes: cloud.notes ?? local.notes,
+    homeWidgets: cloud.homeWidgets ?? local.homeWidgets,
+    fitness: cloud.fitness ?? local.fitness,
+    fitnessLogs: mergedFitnessLogs,
+    waterLogs: mergedWaterLogs,
+    weightLogs: mergedWeightLogs,
+    signatureDataUrl: cloud.signatureDataUrl ?? local.signatureDataUrl,
+    signedAt: cloud.signedAt ?? local.signedAt,
+  };
+}
+
 export function App() {
   const [data, setData] = useState<OnboardingData>(() => {
     const loaded = loadOnboardingData();
@@ -206,49 +249,44 @@ export function App() {
 
       setUserRole(bundle.role);
       const existingLocal = loadOnboardingData();
-      const mergedFitnessLogs =
-        bundle.data.fitnessLogs || existingLocal.fitnessLogs
-          ? {
-              ...(existingLocal.fitnessLogs ?? {}),
-              ...(bundle.data.fitnessLogs ?? {}),
-            }
-          : undefined;
+      const mergedBundleData = mergeOnboardingWithLocal(bundle.data, existingLocal);
       if (bundle.hasProfile) {
-        const mergedBundleData: OnboardingData = {
-          ...bundle.data,
-          theme: bundle.data.theme ?? existingLocal.theme,
-          notes: bundle.data.notes ?? existingLocal.notes,
-          homeWidgets: bundle.data.homeWidgets ?? existingLocal.homeWidgets,
-          fitness: bundle.data.fitness ?? existingLocal.fitness,
-          fitnessLogs: mergedFitnessLogs,
-          signatureDataUrl:
-            bundle.data.signatureDataUrl ?? existingLocal.signatureDataUrl,
-          signedAt: bundle.data.signedAt ?? existingLocal.signedAt,
-        };
         saveOnboardingData(mergedBundleData);
         setData({ age: 22, ...mergedBundleData });
         if (mergedBundleData.theme) {
           setTheme(mergedBundleData.theme);
         }
       } else if (
-        bundle.data.theme ||
-        bundle.data.notes ||
-        bundle.data.homeWidgets ||
-        bundle.data.fitness ||
-        mergedFitnessLogs
+        mergedBundleData.theme ||
+        mergedBundleData.notes ||
+        mergedBundleData.homeWidgets ||
+        mergedBundleData.fitness ||
+        mergedBundleData.fitnessLogs ||
+        mergedBundleData.waterLogs ||
+        mergedBundleData.weightLogs
       ) {
         const updatedExtra = saveOnboardingData({
-          ...(bundle.data.theme ? { theme: bundle.data.theme } : {}),
-          ...(bundle.data.notes ? { notes: bundle.data.notes } : {}),
-          ...(bundle.data.homeWidgets
-            ? { homeWidgets: bundle.data.homeWidgets }
+          ...(mergedBundleData.theme ? { theme: mergedBundleData.theme } : {}),
+          ...(mergedBundleData.notes ? { notes: mergedBundleData.notes } : {}),
+          ...(mergedBundleData.homeWidgets
+            ? { homeWidgets: mergedBundleData.homeWidgets }
             : {}),
-          ...(bundle.data.fitness ? { fitness: bundle.data.fitness } : {}),
-          ...(mergedFitnessLogs ? { fitnessLogs: mergedFitnessLogs } : {}),
+          ...(mergedBundleData.fitness
+            ? { fitness: mergedBundleData.fitness }
+            : {}),
+          ...(mergedBundleData.fitnessLogs
+            ? { fitnessLogs: mergedBundleData.fitnessLogs }
+            : {}),
+          ...(mergedBundleData.waterLogs
+            ? { waterLogs: mergedBundleData.waterLogs }
+            : {}),
+          ...(mergedBundleData.weightLogs
+            ? { weightLogs: mergedBundleData.weightLogs }
+            : {}),
         });
         setData((prev) => ({ ...prev, ...updatedExtra }));
-        if (bundle.data.theme) {
-          setTheme(bundle.data.theme);
+        if (mergedBundleData.theme) {
+          setTheme(mergedBundleData.theme);
         }
       }
       if (bundle.mission.started) {
@@ -409,6 +447,8 @@ export function App() {
           'homeWidgets',
           'fitness',
           'fitnessLogs',
+          'waterLogs',
+          'weightLogs',
         ]);
         const isMetadataOnly =
           patchKeys.length > 0 &&
@@ -581,32 +621,26 @@ export function App() {
       if (!isNewSignup && bundle && bundle.mission.started) {
         const existingLocal = loadOnboardingData();
         if (bundle.hasProfile) {
-          const mergedFitnessLogs =
-            bundle.data.fitnessLogs || existingLocal.fitnessLogs
-              ? {
-                  ...(existingLocal.fitnessLogs ?? {}),
-                  ...(bundle.data.fitnessLogs ?? {}),
-                }
-              : undefined;
-          const mergedBundleData: OnboardingData = {
-            ...bundle.data,
-            theme: bundle.data.theme ?? existingLocal.theme,
-            notes: bundle.data.notes ?? existingLocal.notes,
-            homeWidgets: bundle.data.homeWidgets ?? existingLocal.homeWidgets,
-            fitness: bundle.data.fitness ?? existingLocal.fitness,
-            fitnessLogs: mergedFitnessLogs,
-            signatureDataUrl:
-              bundle.data.signatureDataUrl ?? existingLocal.signatureDataUrl,
-            signedAt: bundle.data.signedAt ?? existingLocal.signedAt,
-          };
+          const mergedBundleData = mergeOnboardingWithLocal(
+            bundle.data,
+            existingLocal
+          );
           saveOnboardingData(mergedBundleData);
           setData({ age: 22, ...mergedBundleData });
           if (mergedBundleData.theme) {
             setTheme(mergedBundleData.theme);
           }
-          // If local had unsynced meals before login, push them cleanly to cloud now
-          if (existingLocal.fitnessLogs && !bundle.data.fitnessLogs) {
-            void syncUserMetadata({ fitnessLogs: mergedFitnessLogs });
+          // If local had unsynced meals/water/weight before login, push them cleanly to cloud now
+          if (
+            (existingLocal.fitnessLogs && !bundle.data.fitnessLogs) ||
+            (existingLocal.waterLogs && !bundle.data.waterLogs) ||
+            (existingLocal.weightLogs && !bundle.data.weightLogs)
+          ) {
+            void syncUserMetadata({
+              fitnessLogs: mergedBundleData.fitnessLogs,
+              waterLogs: mergedBundleData.waterLogs,
+              weightLogs: mergedBundleData.weightLogs,
+            });
           }
         }
         saveMissionState(bundle.mission);
