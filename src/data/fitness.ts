@@ -87,9 +87,11 @@ export interface NutritionTargets {
   maintenanceCalories: number;
   autoCalories: number;
   autoProteinGrams: number;
+  autoWaterMl: number;
   targetCalories: number;
   calorieDelta: number;
   proteinGrams: number;
+  waterGoalMl: number;
   carbsGrams: number;
   fatGrams: number;
   isCustomTarget: boolean;
@@ -104,6 +106,7 @@ export function calculateNutritionTargets(params: {
   goal: FitnessGoal;
   customCalories?: number;
   customProtein?: number;
+  customWaterMl?: number;
 }): NutritionTargets {
   const safeAge = Math.min(85, Math.max(13, params.age));
   const safeHeight = Math.min(240, Math.max(110, params.heightCm));
@@ -129,11 +132,17 @@ export function calculateNutritionTargets(params: {
   const minFloor = params.gender === 'Female' ? 1200 : 1400;
   const autoCalories = Math.max(minFloor, Math.round(rawTarget / 10) * 10);
   const autoProteinGrams = Math.round(safeWeight * goalMeta.proteinPerKg);
+  const autoWaterMl = Math.min(
+    4500,
+    Math.max(2000, Math.round((safeWeight * 35) / 250) * 250)
+  );
 
   const hasCustomCal =
     typeof params.customCalories === 'number' && params.customCalories > 0;
   const hasCustomPro =
     typeof params.customProtein === 'number' && params.customProtein > 0;
+  const hasCustomWater =
+    typeof params.customWaterMl === 'number' && params.customWaterMl > 0;
 
   const targetCalories = hasCustomCal
     ? Math.round(params.customCalories!)
@@ -141,6 +150,9 @@ export function calculateNutritionTargets(params: {
   const proteinGrams = hasCustomPro
     ? Math.round(params.customProtein!)
     : autoProteinGrams;
+  const waterGoalMl = hasCustomWater
+    ? Math.round(params.customWaterMl!)
+    : autoWaterMl;
 
   const fatCalories = Math.round(targetCalories * 0.27);
   const fatGrams = Math.round(fatCalories / 9);
@@ -155,12 +167,14 @@ export function calculateNutritionTargets(params: {
     maintenanceCalories,
     autoCalories,
     autoProteinGrams,
+    autoWaterMl,
     targetCalories,
     calorieDelta: targetCalories - maintenanceCalories,
     proteinGrams,
+    waterGoalMl,
     carbsGrams,
     fatGrams,
-    isCustomTarget: hasCustomCal || hasCustomPro,
+    isCustomTarget: hasCustomCal || hasCustomPro || hasCustomWater,
   };
 }
 

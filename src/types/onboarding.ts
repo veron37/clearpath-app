@@ -21,6 +21,7 @@ export interface FitnessProfile {
   workoutFrequency: WorkoutFrequency;
   customCalories?: number;
   customProtein?: number;
+  customWaterMl?: number;
   updatedAt?: string;
 }
 

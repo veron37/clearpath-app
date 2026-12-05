@@ -6234,6 +6234,10 @@ body {
   gap: 10px;
 }
 
+.fitness-input-span-full {
+  grid-column: 1 / -1;
+}
+
 .fitness-detect-row {
   display: flex;
   align-items: center;

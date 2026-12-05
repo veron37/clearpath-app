@@ -271,6 +271,7 @@ export function DashboardScreen({
         goal: data.fitness.goal,
         customCalories: data.fitness.customCalories,
         customProtein: data.fitness.customProtein,
+        customWaterMl: data.fitness.customWaterMl,
       })
     : null;
   const fitnessGoalLabel = data.fitness?.setupDone

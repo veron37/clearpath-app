@@ -135,6 +135,7 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
   const [editTargetsOpen, setEditTargetsOpen] = useState(false);
   const [customCalDraft, setCustomCalDraft] = useState('');
   const [customProDraft, setCustomProDraft] = useState('');
+  const [customWaterDraft, setCustomWaterDraft] = useState('');
   const [targetEditError, setTargetEditError] = useState<string | null>(null);
 
   // Add Meal Modal state
@@ -298,6 +299,7 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
         goal: activeGoal,
         customCalories: existingFitness?.customCalories,
         customProtein: existingFitness?.customProtein,
+        customWaterMl: existingFitness?.customWaterMl,
       }),
     [
       data.age,
@@ -308,12 +310,14 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
       activeGoal,
       existingFitness?.customCalories,
       existingFitness?.customProtein,
+      existingFitness?.customWaterMl,
     ]
   );
 
   const openEditTargetsModal = () => {
     setCustomCalDraft(String(targets.targetCalories));
     setCustomProDraft(String(targets.proteinGrams));
+    setCustomWaterDraft(String(targets.waterGoalMl));
     setTargetEditError(null);
     setEditTargetsOpen(true);
   };
@@ -321,6 +325,7 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
   const handleSaveCustomTargets = async () => {
     const calNum = parseInt(customCalDraft, 10);
     const proNum = parseInt(customProDraft, 10);
+    const waterNum = parseInt(customWaterDraft, 10);
 
     if (Number.isNaN(calNum) || calNum < 800 || calNum > 8000) {
       setTargetEditError('Enter daily calories between 800 and 8,000 kcal.');
@@ -328,6 +333,10 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
     }
     if (Number.isNaN(proNum) || proNum < 20 || proNum > 500) {
       setTargetEditError('Enter daily protein between 20 and 500g.');
+      return;
+    }
+    if (Number.isNaN(waterNum) || waterNum < 500 || waterNum > 10000) {
+      setTargetEditError('Enter daily water goal between 500 and 10,000 ml.');
       return;
     }
 
@@ -339,6 +348,7 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
         workoutFrequency: activeFreq,
         customCalories: calNum,
         customProtein: proNum,
+        customWaterMl: waterNum,
         updatedAt: new Date().toISOString(),
       },
     });
@@ -995,10 +1005,7 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
     0,
     Math.round((targets.proteinGrams - totals.protein) * 10) / 10
   );
-  const waterGoalMl = Math.min(
-    4500,
-    Math.max(2000, Math.round(((data.weightKg ?? 70) * 35) / 250) * 250)
-  );
+  const waterGoalMl = targets.waterGoalMl;
   const selectedWaterMl = data.waterLogs?.[selectedDateKey] ?? 0;
   const waterPct = Math.min(
     100,
@@ -2119,8 +2126,9 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
                   Edit Daily Targets
                 </h3>
                 <p className="fitness-modal-sub">
-                  Calculated baseline: {targets.autoCalories.toLocaleString()} kcal ·{' '}
-                  {targets.autoProteinGrams}g protein
+                  Auto baseline: {targets.autoCalories.toLocaleString()} kcal ·{' '}
+                  {targets.autoProteinGrams}g P ·{' '}
+                  {targets.autoWaterMl.toLocaleString()} ml
                 </p>
               </div>
               <button
@@ -2156,6 +2164,18 @@ export function FitnessScreen({ data, onSaveProfile }: FitnessScreenProps) {
                     max={500}
                     value={customProDraft}
                     onChange={(e) => setCustomProDraft(e.target.value)}
+                  />
+                </label>
+                <label className="fitness-input-group fitness-input-span-full">
+                  <span>Daily Water Goal (ml)</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={500}
+                    max={10000}
+                    step={250}
+                    value={customWaterDraft}
+                    onChange={(e) => setCustomWaterDraft(e.target.value)}
                   />
                 </label>
               </div>
