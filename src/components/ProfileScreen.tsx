@@ -96,6 +96,79 @@ function ChevronRight() {
   );
 }
 
+const REMINDER_PRESETS = [
+  { label: '9:00 AM', value: '09:00' },
+  { label: '2:00 PM', value: '14:00' },
+  { label: '9:30 PM', value: '21:30' },
+  { label: '10:30 PM', value: '22:30' },
+];
+
+function formatReminderDisplay(hhmm: string): string {
+  const [hStr, mStr] = hhmm.split(':');
+  const h = parseInt(hStr ?? '', 10);
+  const m = parseInt(mStr ?? '', 10);
+  if (Number.isNaN(h) || Number.isNaN(m)) return hhmm;
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  return `${hour12}:${String(m).padStart(2, '0')} ${suffix}`;
+}
+
+function triggerDailyCalendarAlert(hhmm: string): void {
+  const [hStr, mStr] = hhmm.split(':');
+  const hour = Math.max(0, Math.min(23, parseInt(hStr ?? '21', 10) || 0));
+  const minute = Math.max(0, Math.min(59, parseInt(mStr ?? '30', 10) || 0));
+
+  const now = new Date();
+  const target = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+    hour,
+    minute,
+    0
+  );
+  if (target.getTime() <= now.getTime()) {
+    target.setDate(target.getDate() + 1);
+  }
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const dtStart = `${target.getFullYear()}${pad(target.getMonth() + 1)}${pad(target.getDate())}T${pad(hour)}${pad(minute)}00`;
+  const appUrl =
+    typeof window !== 'undefined'
+      ? window.location.origin
+      : 'https://clearpath-app-mauve.vercel.app';
+
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//ClearPath//Daily Reminder//EN',
+    'BEGIN:VEVENT',
+    `UID:clearpath-daily-checkin-${hour}${minute}@clearpath`,
+    `DTSTART:${dtStart}`,
+    'DURATION:PT5M',
+    'RRULE:FREQ=DAILY',
+    'SUMMARY:ClearPath Daily Check-In',
+    `DESCRIPTION:Protect your streak & log today in ClearPath: ${appUrl}`,
+    `URL:${appUrl}`,
+    'BEGIN:VALARM',
+    'TRIGGER:PT0S',
+    'ACTION:DISPLAY',
+    'DESCRIPTION:Time for your ClearPath daily check-in',
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'clearpath-daily-reminder.ics';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
 export function ProfileScreen({
   data,
   mission,
@@ -212,7 +285,9 @@ export function ProfileScreen({
     setSavedMsg(null);
     await onSaveProfile({ reminderTime });
     setSaving(false);
-    setSavedMsg('Reminder preference saved!');
+    setSavedMsg(
+      `Saved ${formatReminderDisplay(reminderTime)}! Tap "Add Daily Phone Alert" below so your iPhone rings daily.`
+    );
   };
 
   const handleDelete = async () => {
@@ -524,7 +599,7 @@ export function ProfileScreen({
                 <span>Notifications</span>
               </span>
               <span className="profile-menu-right">
-                <span>{reminderTime}</span>
+                <span>{formatReminderDisplay(reminderTime)}</span>
                 <ChevronRight />
               </span>
             </button>
@@ -786,19 +861,44 @@ export function ProfileScreen({
               Daily Check-In Reminder
             </div>
             <p className="card-head-meta">
-              Pick the best time for your daily check-in (e.g. before your high-risk window).
+              Pick the best time for your daily check-in (e.g. before your
+              high-risk window).
             </p>
-            <div className="admin-field">
-              <label htmlFor="profile-reminder">Reminder time</label>
+
+            <div className="reminder-presets" role="group" aria-label="Quick reminder times">
+              {REMINDER_PRESETS.map((preset) => (
+                <button
+                  key={preset.value}
+                  type="button"
+                  className={`reminder-preset-btn${reminderTime === preset.value ? ' active' : ''}`}
+                  onClick={() => {
+                    setReminderTime(preset.value);
+                    setSavedMsg(null);
+                  }}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="admin-field" style={{ minWidth: 0 }}>
+              <label htmlFor="profile-reminder">
+                Custom time ({formatReminderDisplay(reminderTime)})
+              </label>
               <input
                 id="profile-reminder"
                 type="time"
-                className="admin-input"
+                className="reminder-time-input"
                 value={reminderTime}
-                onChange={(e) => setReminderTime(e.target.value)}
+                onChange={(e) => {
+                  setReminderTime(e.target.value);
+                  setSavedMsg(null);
+                }}
               />
             </div>
+
             {savedMsg && <div className="auth-info">{savedMsg}</div>}
+
             <button
               type="button"
               className="cta"
@@ -807,6 +907,36 @@ export function ProfileScreen({
             >
               {saving ? 'Saving...' : 'Save Reminder'}
             </button>
+          </div>
+
+          <div className="profile-card reminder-alert-card">
+            <div className="section-mini-title" style={{ marginBottom: 0 }}>
+              Schedule Real iPhone Alert
+            </div>
+            <p className="card-head-meta" style={{ margin: 0 }}>
+              Websites cannot send background alarms while Safari is closed. Tap
+              below to add a daily repeating{' '}
+              <strong>{formatReminderDisplay(reminderTime)}</strong> alert to
+              your iPhone Calendar (works even when the app is closed).
+            </p>
+            <button
+              type="button"
+              className="reminder-alert-btn"
+              onClick={async () => {
+                await onSaveProfile({ reminderTime });
+                triggerDailyCalendarAlert(reminderTime);
+                setSavedMsg(
+                  `Calendar alert ready for ${formatReminderDisplay(reminderTime)} daily — tap "Add All" in the popup.`
+                );
+              }}
+            >
+              📅 Add Daily {formatReminderDisplay(reminderTime)} Phone Alert
+            </button>
+            <p className="reminder-shortcut-hint">
+              Prefer Apple Shortcuts? Set a <b>Time of Day</b> automation for{' '}
+              <b>{formatReminderDisplay(reminderTime)}</b> → <b>Show Notification</b>{' '}
+              and <b>Open URL</b>.
+            </p>
           </div>
         </div>
       )}

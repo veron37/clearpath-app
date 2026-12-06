@@ -1546,21 +1546,36 @@ body {
 }
 
 .day-ring-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   text-align: center;
   position: relative;
   z-index: 1;
+  line-height: 1;
+}
+
+.day-ring-kicker {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.82;
 }
 
 .day-ring-num {
   font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
-  font-size: 22px;
+  font-size: 26px;
   font-weight: 600;
   line-height: 1.05;
+  margin-top: 1px;
+  font-variant-numeric: tabular-nums;
 }
 
 .day-ring-of {
-  font-size: 11.5px;
-  opacity: 0.85;
+  font-size: 10.5px;
+  opacity: 0.84;
   margin-top: 2px;
 }
 
@@ -1569,10 +1584,74 @@ body {
   min-width: 0;
 }
 
+.dash-hero-eyebrow-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .dash-counter-eyebrow {
   font-size: 12.5px;
   font-weight: 500;
   opacity: 0.86;
+  white-space: nowrap;
+}
+
+.hero-reset-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font: 600 11.5px/1 'DM Sans', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  flex: none;
+  outline: none;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.hero-reset-pill:hover,
+.hero-reset-pill.open {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.hero-reset-pill:focus-visible {
+  box-shadow: 0 0 0 2px rgba(154, 218, 176, 0.45);
+}
+
+.hero-reset-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #9adab0;
+  flex: none;
+}
+
+.hero-reset-note {
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.84);
+}
+
+.hero-reset-note strong {
+  color: #9adab0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .dash-counter-num {
@@ -2074,65 +2153,6 @@ body {
 .legend-dot.skipped {
   border: 1.5px dashed var(--text-soft);
   background: transparent;
-}
-
-/* Midnight Reset Clock */
-.midnight-clock-row {
-  margin-top: 12px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.midnight-clock-left {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-
-.midnight-clock-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #9adab0;
-  flex: none;
-  box-shadow: 0 0 0 3px rgba(154, 218, 176, 0.22);
-}
-
-.midnight-clock-title {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #ffffff;
-}
-
-.midnight-clock-sub {
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.72);
-}
-
-.midnight-clock-timer {
-  text-align: right;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-}
-
-.midnight-clock-value {
-  font-family: 'DM Sans', system-ui, sans-serif;
-  font-size: 14.5px;
-  font-weight: 700;
-  color: #9adab0;
-  font-variant-numeric: tabular-nums;
-}
-
-.midnight-clock-unit {
-  font-size: 10.5px;
-  color: rgba(255, 255, 255, 0.68);
 }
 
 /* Past/Today Day Editor Bar */
@@ -3498,6 +3518,93 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Profile Daily Reminder UI */
+.reminder-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.reminder-preset-btn {
+  height: 34px;
+  padding: 0 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  font: 600 12px/1 'DM Sans', system-ui, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.reminder-preset-btn.active {
+  background: var(--bg-selected);
+  border-color: var(--green-deep);
+  color: var(--green-deep);
+}
+
+.reminder-time-input {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  font: 600 16px/44px 'DM Sans', system-ui, sans-serif;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.reminder-time-input:focus {
+  outline: none;
+  border-color: var(--green-deep);
+  background: var(--bg-card);
+}
+
+.reminder-alert-card {
+  background: var(--bg-subtle);
+}
+
+.reminder-alert-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--green-sage-soft);
+  background: var(--bg-selected);
+  color: var(--green-deep);
+  font: 700 13.5px/1 'DM Sans', system-ui, sans-serif;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.reminder-shortcut-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+:root[data-theme='dark'] .reminder-preset-btn.active,
+:root[data-theme='dark'] .reminder-alert-btn {
+  color: #9adab0;
+}
+
+:root[data-theme='dark'] .reminder-time-input {
+  color-scheme: dark;
 }
 
 .theme-toggle {
@@ -3880,8 +3987,8 @@ body {
   padding: 10px 14px;
   border: none;
   border-radius: 12px;
-  background: #ffffff;
-  color: #14443a;
+  background: #9adab0;
+  color: #123e34;
   font: 700 14px/1.1 'DM Sans', system-ui, sans-serif;
   cursor: pointer;
   box-shadow: 0 6px 16px rgba(10, 32, 26, 0.18);
@@ -3908,9 +4015,18 @@ body {
   transition: background 0.15s;
 }
 
-.hero-slip-btn:hover,
+.hero-slip-btn {
+  border-color: rgba(244, 190, 145, 0.38);
+  background: rgba(244, 190, 145, 0.12);
+  color: #fbd7b7;
+}
+
 .hero-undo-btn:hover {
   background: rgba(255, 255, 255, 0.2);
+}
+
+.hero-slip-btn:hover {
+  background: rgba(244, 190, 145, 0.22);
 }
 
 .hero-checkin-status-row {

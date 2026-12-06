@@ -103,6 +103,7 @@ export function DashboardScreen({
   const [selectedStripKey, setSelectedStripKey] = useState<string | null>(null);
   const [celebration, setCelebration] = useState<CelebrationData | null>(null);
   const [clock, setClock] = useState(() => getMidnightClock());
+  const [resetInfoOpen, setResetInfoOpen] = useState(false);
   const [isCustomizing, setIsCustomizing] = useState(false);
   const [draggedWidget, setDraggedWidget] = useState<HomeWidgetId | null>(null);
   const [dragOverWidget, setDragOverWidget] = useState<HomeWidgetId | null>(null);
@@ -721,18 +722,32 @@ export function DashboardScreen({
                   />
                 </svg>
                 <div className="day-ring-center">
-                  <div className="day-ring-num">Day {dayNumber}</div>
+                  <div className="day-ring-kicker">DAY</div>
+                  <div className="day-ring-num">{dayNumber}</div>
                   <div className="day-ring-of">of 90</div>
                 </div>
               </div>
 
               <div className="dash-hero-info">
-                <div className="dash-counter-eyebrow">Remaining mission</div>
+                <div className="dash-hero-eyebrow-row">
+                  <div className="dash-counter-eyebrow">Remaining mission</div>
+                  <button
+                    type="button"
+                    className={`hero-reset-pill${resetInfoOpen ? ' open' : ''}`}
+                    aria-expanded={resetInfoOpen}
+                    aria-label="Daily reset countdown details"
+                    onClick={() => setResetInfoOpen((v) => !v)}
+                  >
+                    <span className="hero-reset-dot" aria-hidden="true" />
+                    <span>{clock.countdownLabel}</span>
+                  </button>
+                </div>
                 <div className="dash-counter-num">
                   {stats.remaining.toLocaleString()}
                 </div>
                 <div className="dash-counter-sub">
-                  of {mission.initialTarget.toLocaleString()}. Each clean day takes 1 off.
+                  left of {mission.initialTarget.toLocaleString()} &middot;{' '}
+                  {totalCleared.toLocaleString()} cleared
                 </div>
                 <div className="dash-overall-bar" aria-hidden="true">
                   <div
@@ -742,6 +757,13 @@ export function DashboardScreen({
                 </div>
               </div>
             </div>
+
+            {resetInfoOpen && (
+              <div className="hero-reset-note" role="status">
+                <span>Daily reset at 12:00 AM &middot; saves automatically</span>
+                <strong>{clock.countdownLabel} left</strong>
+              </div>
+            )}
 
             <div className="dash-mini-metrics">
               <div className="dash-metric-pill">
@@ -790,22 +812,6 @@ export function DashboardScreen({
                   {stats.weeklyBonusCleared.toLocaleString()} kept permanently)
                 </div>
               )}
-            </div>
-
-            <div className="midnight-clock-row" aria-live="off">
-              <div className="midnight-clock-left">
-                <span className="midnight-clock-dot" aria-hidden="true" />
-                <div>
-                  <div className="midnight-clock-title">Resets at 12:00 AM</div>
-                  <div className="midnight-clock-sub">
-                    Daily progress saves automatically
-                  </div>
-                </div>
-              </div>
-              <div className="midnight-clock-timer">
-                <span className="midnight-clock-value">{clock.countdownLabel}</span>
-                <span className="midnight-clock-unit">until reset</span>
-              </div>
             </div>
 
             <div className="hero-checkin-box">
