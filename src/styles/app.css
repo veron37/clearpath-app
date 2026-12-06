@@ -2425,13 +2425,14 @@ body {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  z-index: 40;
-  background: rgba(24, 34, 30, 0.48);
+  z-index: 120;
+  background: rgba(24, 34, 30, 0.5);
   backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: max(14px, env(safe-area-inset-top, 0px) + 8px) 16px
+    max(14px, env(safe-area-inset-bottom, 0px) + 8px);
   animation: fadeSlideIn 0.2s ease;
 }
 
@@ -2522,18 +2523,18 @@ body {
 
 /* Urge Rescue & Emergency Shield Modal */
 .urge-modal-card {
-  max-height: min(90dvh, 720px);
+  padding: 20px 20px 0;
+  max-height: min(86dvh, 660px);
   overflow-y: auto;
-  padding-bottom: 0;
-  gap: 14px;
+  gap: 12px;
 }
 
 .urge-sticky-footer {
   position: sticky;
   bottom: 0;
   z-index: 2;
-  margin: 0 -24px;
-  padding: 12px 24px 20px;
+  margin: 0 -20px;
+  padding: 12px 20px 18px;
   background: var(--bg-card);
   border-top: 1px solid var(--border);
   border-bottom-left-radius: 24px;

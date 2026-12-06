@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { OnboardingData } from '../types/onboarding';
 import { getPrimaryGuardrail, toArray } from '../utils/mission';
 
@@ -80,7 +81,7 @@ export function UrgeHelpModal({ data, onClose }: UrgeHelpModalProps) {
     );
   };
 
-  return (
+  const modalMarkup = (
     <div
       className="modal-overlay"
       role="dialog"
@@ -241,4 +242,8 @@ export function UrgeHelpModal({ data, onClose }: UrgeHelpModalProps) {
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modalMarkup, document.body)
+    : modalMarkup;
 }
