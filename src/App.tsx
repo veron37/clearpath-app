@@ -16,6 +16,7 @@ import { ProfileScreen } from './components/ProfileScreen';
 import { PrivacyLockScreen } from './components/PrivacyLockScreen';
 import { AdminDashboardScreen } from './components/AdminDashboardScreen';
 import { DesktopBackdrop } from './components/DesktopBackdrop';
+import { UrgeHelpModal } from './components/UrgeHelpModal';
 import { ONBOARDING_STEPS_4_TO_7 } from './data/onboardingSteps';
 import {
   isPasswordRecoveryActive,
@@ -257,9 +258,29 @@ function consumeAppleHealthQueryParams(): string | null {
     : 'Apple Health sync checked (no values passed).';
 }
 
+function consumeUrgeQueryParam(): boolean {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has('urge')) return false;
+    params.delete('urge');
+    const remaining = params.toString();
+    const nextUrl =
+      window.location.pathname +
+      (remaining ? `?${remaining}` : '') +
+      window.location.hash;
+    window.history.replaceState(null, '', nextUrl);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function App() {
   const [healthSyncBanner, setHealthSyncBanner] = useState<string | null>(() =>
     consumeAppleHealthQueryParams()
+  );
+  const [globalHighUrgeOpen, setGlobalHighUrgeOpen] = useState<boolean>(() =>
+    consumeUrgeQueryParam()
   );
 
   const [data, setData] = useState<OnboardingData>(() => {
@@ -1297,6 +1318,13 @@ export function App() {
           />
         )}
       </main>
+
+      {globalHighUrgeOpen && !isAppLocked && (
+        <UrgeHelpModal
+          data={data}
+          onClose={() => setGlobalHighUrgeOpen(false)}
+        />
+      )}
     </>
   );
 }
