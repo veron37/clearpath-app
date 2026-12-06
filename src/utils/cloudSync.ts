@@ -83,6 +83,42 @@ interface DailyLogRow {
   mood: MoodOption | null;
 }
 
+function getLatestNoteTimestamp(items: NoteItem[]): number {
+  let latest = 0;
+  for (const item of items) {
+    const raw = item?.updatedAt || item?.createdAt;
+    if (!raw) continue;
+    const ms = Date.parse(raw);
+    if (Number.isFinite(ms) && ms > latest) {
+      latest = ms;
+    }
+  }
+  return latest;
+}
+
+export function pickFresherNotes(
+  primary?: NoteItem[] | null,
+  secondary?: NoteItem[] | null
+): NoteItem[] | undefined {
+  const hasPrimary = Array.isArray(primary);
+  const hasSecondary = Array.isArray(secondary);
+  if (!hasPrimary && !hasSecondary) return undefined;
+  if (hasPrimary && !hasSecondary) return primary;
+  if (!hasPrimary && hasSecondary) return secondary;
+
+  const pList = primary as NoteItem[];
+  const sList = secondary as NoteItem[];
+  if (pList.length === 0 && sList.length > 0) return sList;
+  if (sList.length === 0 && pList.length > 0) return pList;
+
+  const pLatest = getLatestNoteTimestamp(pList);
+  const sLatest = getLatestNoteTimestamp(sList);
+  if (sLatest !== pLatest) {
+    return sLatest > pLatest ? sList : pList;
+  }
+  return sList.length >= pList.length ? sList : pList;
+}
+
 function logsToMissionParts(logs: DailyLogRow[]): {
   entries: DayEntry[];
   moods: Record<string, MoodOption>;
@@ -146,11 +182,7 @@ export async function fetchUserBundle(
   const metaTheme = userAuthRes.data.user?.user_metadata?.clearpath_theme as
     | ThemeMode
     | undefined;
-  const resolvedNotes = Array.isArray(profile?.notes)
-    ? profile.notes
-    : Array.isArray(metaNotes)
-      ? metaNotes
-      : undefined;
+  const resolvedNotes = pickFresherNotes(profile?.notes, metaNotes);
   const resolvedHomeWidgets = Array.isArray(metaWidgets)
     ? metaWidgets
     : undefined;

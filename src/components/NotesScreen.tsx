@@ -70,6 +70,7 @@ export function NotesScreen({ data, onSaveProfile }: NotesScreenProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [urgeOpen, setUrgeOpen] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [savingNote, setSavingNote] = useState(false);
 
   const persistDraftState = (next: Partial<NoteDraft>) => {
     const current: NoteDraft = {
@@ -124,12 +125,14 @@ export function NotesScreen({ data, onSaveProfile }: NotesScreenProps) {
 
   const handleSaveNote = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingNote) return;
     const cleanBody = body.trim();
     const cleanTitle = title.trim();
     if (!cleanBody && !cleanTitle) return;
 
     const now = new Date().toISOString();
     let nextNotes: NoteItem[];
+    const wasEditing = Boolean(editingId);
 
     if (editingId) {
       nextNotes = notes.map((n) =>
@@ -142,7 +145,6 @@ export function NotesScreen({ data, onSaveProfile }: NotesScreenProps) {
             }
           : n
       );
-      setStatusMsg('Note updated.');
     } else {
       const created: NoteItem = {
         id: `note-${Date.now()}`,
@@ -153,11 +155,16 @@ export function NotesScreen({ data, onSaveProfile }: NotesScreenProps) {
         updatedAt: now,
       };
       nextNotes = [created, ...notes];
-      setStatusMsg('Note saved.');
     }
 
-    await onSaveProfile({ notes: nextNotes });
-    resetComposer();
+    setSavingNote(true);
+    try {
+      await onSaveProfile({ notes: nextNotes });
+      setStatusMsg(wasEditing ? 'Note updated.' : 'Note saved.');
+      resetComposer();
+    } finally {
+      setSavingNote(false);
+    }
   };
 
   const handleDeleteNote = async (id: string) => {
@@ -313,8 +320,17 @@ export function NotesScreen({ data, onSaveProfile }: NotesScreenProps) {
             >
               Cancel
             </button>
-            <button type="submit" className="cta" style={{ flex: 1 }}>
-              {editingId ? 'Save Changes' : 'Save Note'}
+            <button
+              type="submit"
+              className="cta"
+              style={{ flex: 1 }}
+              disabled={savingNote}
+            >
+              {savingNote
+                ? 'Saving...'
+                : editingId
+                  ? 'Save Changes'
+                  : 'Save Note'}
             </button>
           </div>
         </form>

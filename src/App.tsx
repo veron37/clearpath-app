@@ -35,6 +35,7 @@ import type {
 import {
   deleteCloudAccount,
   fetchUserBundle,
+  pickFresherNotes,
   syncDailyLogEntry,
   syncProfileAndMission,
   syncUserMetadata,
@@ -161,7 +162,7 @@ function mergeOnboardingWithLocal(
       ? (local.weightKg ?? latestLoggedWeight ?? cloud.weightKg)
       : (latestLoggedWeight ?? cloud.weightKg ?? local.weightKg),
     theme: cloud.theme ?? local.theme,
-    notes: cloud.notes ?? local.notes,
+    notes: pickFresherNotes(local.notes, cloud.notes),
     homeWidgets: cloud.homeWidgets ?? local.homeWidgets,
     fitness: cloud.fitness ?? local.fitness,
     fitnessLogs: mergedFitnessLogs,
@@ -603,7 +604,6 @@ export function App() {
         const patchKeys = Object.keys(patch);
         const metadataOnlyKeys = new Set([
           'theme',
-          'notes',
           'homeWidgets',
           'fitness',
           'fitnessLogs',
