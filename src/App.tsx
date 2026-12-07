@@ -339,6 +339,8 @@ export function App() {
   const screenRef = useRef<ScreenId>(screen);
   const hydratedUserIdRef = useRef<string | null>(null);
   const pendingHealthCloudSyncRef = useRef<boolean>(Boolean(healthSyncBanner));
+  const lastCloudRefreshRef = useRef<number>(0);
+  const refreshingCloudRef = useRef<boolean>(false);
 
   useEffect(() => {
     screenRef.current = screen;
@@ -405,6 +407,7 @@ export function App() {
 
       const bundle = await fetchUserBundle(user.id, email);
       if (!bundle || !active) return;
+      lastCloudRefreshRef.current = Date.now();
 
       if (bundle.error) {
         setSyncError(`Cloud sync failed: ${bundle.error}`);
@@ -419,21 +422,32 @@ export function App() {
         existingLocal,
         pendingHealthCloudSyncRef.current
       );
+      const pushPendingHealthSync = async (source: OnboardingData) => {
+        if (!pendingHealthCloudSyncRef.current) return;
+        pendingHealthCloudSyncRef.current = false;
+        const metaSyncRes = await syncUserMetadata({
+          ...(source.healthLogs ? { healthLogs: source.healthLogs } : {}),
+          ...(source.weightLogs ? { weightLogs: source.weightLogs } : {}),
+        });
+        if (!active) return;
+        if (metaSyncRes.error) {
+          setSyncError(`Cloud save failed: ${metaSyncRes.error}`);
+        } else {
+          setHealthSyncBanner((prev) =>
+            prev
+              ? `${prev.replace(/\s*\(saved to cloud ✓\)$/i, '')} (saved to cloud ✓)`
+              : 'Synced from Apple Health (saved to cloud ✓)'
+          );
+        }
+      };
+
       if (bundle.hasProfile) {
         saveOnboardingData(mergedBundleData);
         setData({ age: 22, ...mergedBundleData });
         if (mergedBundleData.theme) {
           setTheme(mergedBundleData.theme);
         }
-        if (pendingHealthCloudSyncRef.current) {
-          pendingHealthCloudSyncRef.current = false;
-          void syncProfileAndMission(
-            user.id,
-            email,
-            mergedBundleData,
-            bundle.mission
-          );
-        }
+        await pushPendingHealthSync(mergedBundleData);
       } else if (
         mergedBundleData.theme ||
         mergedBundleData.notes ||
@@ -442,7 +456,10 @@ export function App() {
         mergedBundleData.fitnessLogs ||
         mergedBundleData.waterLogs ||
         mergedBundleData.weightLogs ||
-        mergedBundleData.healthLogs
+        mergedBundleData.healthLogs ||
+        mergedBundleData.dailyChecklist ||
+        mergedBundleData.dailyChecklistLogs ||
+        mergedBundleData.urgeLogs
       ) {
         const updatedExtra = saveOnboardingData({
           ...(mergedBundleData.theme ? { theme: mergedBundleData.theme } : {}),
@@ -465,11 +482,21 @@ export function App() {
           ...(mergedBundleData.healthLogs
             ? { healthLogs: mergedBundleData.healthLogs }
             : {}),
+          ...(mergedBundleData.dailyChecklist
+            ? { dailyChecklist: mergedBundleData.dailyChecklist }
+            : {}),
+          ...(mergedBundleData.dailyChecklistLogs
+            ? { dailyChecklistLogs: mergedBundleData.dailyChecklistLogs }
+            : {}),
+          ...(mergedBundleData.urgeLogs
+            ? { urgeLogs: mergedBundleData.urgeLogs }
+            : {}),
         });
         setData((prev) => ({ ...prev, ...updatedExtra }));
         if (mergedBundleData.theme) {
           setTheme(mergedBundleData.theme);
         }
+        await pushPendingHealthSync(updatedExtra);
       }
       if (bundle.mission.started) {
         saveMissionState(bundle.mission);
@@ -546,8 +573,77 @@ export function App() {
       }
       if (sessionData.session?.user) {
         await hydrateSessionUser(sessionData.session.user);
+      } else if (pendingHealthCloudSyncRef.current && active) {
+        pendingHealthCloudSyncRef.current = false;
+        setHealthSyncBanner((prev) =>
+          prev
+            ? `${prev} · Saved in this browser only — log in under Profile to sync with your Home Screen app.`
+            : 'Saved in this browser only — log in under Profile to sync with your Home Screen app.'
+        );
       }
     });
+
+    const handleResumeSync = async () => {
+      if (!active || !supabase || document.visibilityState !== 'visible') return;
+      if (isPasswordRecoveryActive()) return;
+      const inTab =
+        screenRef.current === 'dashboard' ||
+        screenRef.current === 'workout' ||
+        screenRef.current === 'progress' ||
+        screenRef.current === 'notes' ||
+        screenRef.current === 'profile';
+      if (!inTab) return;
+      if (
+        refreshingCloudRef.current ||
+        Date.now() - lastCloudRefreshRef.current < 8000
+      ) {
+        return;
+      }
+
+      refreshingCloudRef.current = true;
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const currentUser = sessionData.session?.user;
+        if (!currentUser || !active) return;
+
+        const bundle = await fetchUserBundle(
+          currentUser.id,
+          currentUser.email ?? ''
+        );
+        if (!bundle || !active) return;
+        lastCloudRefreshRef.current = Date.now();
+
+        if (!bundle.error) {
+          setSyncError(null);
+        }
+        setUserRole(bundle.role);
+        if (bundle.hasProfile) {
+          const merged = mergeOnboardingWithLocal(
+            bundle.data,
+            loadOnboardingData(),
+            false
+          );
+          saveOnboardingData(merged);
+          setData({ age: 22, ...merged });
+          if (merged.theme) {
+            setTheme(merged.theme);
+          }
+        }
+        if (bundle.mission.started) {
+          saveMissionState(bundle.mission);
+          setMission(bundle.mission);
+        }
+      } finally {
+        refreshingCloudRef.current = false;
+      }
+    };
+
+    const onVisibilityResume = () => {
+      if (document.visibilityState === 'visible') {
+        void handleResumeSync();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityResume);
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
@@ -576,6 +672,7 @@ export function App() {
 
     return () => {
       active = false;
+      document.removeEventListener('visibilitychange', onVisibilityResume);
       listener.subscription.unsubscribe();
     };
   }, []);
