@@ -161,14 +161,14 @@ export function DashboardScreen({
     return () => window.clearInterval(id);
   }, [quoteList.length, quotePaused, quoteIndex]);
 
-  // 90-Day Hero Ring calculations
+  // 90-Day Hero Ring calculations (follows active unbroken streak)
   const dayNumber = Math.min(
     90,
-    Math.max(1, stats.cleanCount + (stats.todayStatus === 'clean' ? 0 : 1))
+    Math.max(1, stats.currentStreak + (stats.todayStatus === 'clean' ? 0 : 1))
   );
   const ringRadius = 42;
   const ringCircumference = 2 * Math.PI * ringRadius;
-  const ringProgress = Math.min(1, stats.cleanCount / 90);
+  const ringProgress = Math.min(1, stats.currentStreak / 90);
   const ringDashOffset = ringCircumference * (1 - ringProgress);
 
   const totalCleared = Math.max(0, mission.initialTarget - stats.remaining);
@@ -194,11 +194,11 @@ export function DashboardScreen({
     year: 'numeric',
   });
 
-  // Next milestone
+  // Next milestone (synced with active streak)
   const nextMilestone =
-    MILESTONES.find((m) => m.days > 0 && stats.cleanCount < m.days) ??
+    MILESTONES.find((m) => m.days > 0 && stats.currentStreak < m.days) ??
     MILESTONES[MILESTONES.length - 1];
-  const daysToNextMilestone = Math.max(0, nextMilestone.days - stats.cleanCount);
+  const daysToNextMilestone = Math.max(0, nextMilestone.days - stats.currentStreak);
 
   const recentNotes = (data.notes ?? []).slice(0, 2);
   const insights = computeWeeklyInsights(mission, stats.todayKey);
@@ -338,7 +338,7 @@ export function DashboardScreen({
 
             <div className="milestone-track">
               {MILESTONES.map((m) => {
-                const reached = m.days === 0 || stats.cleanCount >= m.days;
+                const reached = m.days === 0 || stats.currentStreak >= m.days;
                 return (
                   <div
                     key={m.label}
@@ -367,15 +367,18 @@ export function DashboardScreen({
             </div>
 
             <div className="milestone-next">
-              {stats.cleanCount >= 90 ? (
+              {stats.currentStreak >= 90 ? (
                 <>
                   <strong>90-day mastery reached!</strong> Remaining balance cleared to 0.
                 </>
               ) : (
                 <>
                   Next milestone: <strong>{nextMilestone.label}</strong> &middot;{' '}
-                  {daysToNextMilestone} clean{' '}
+                  {daysToNextMilestone}{' '}
                   {daysToNextMilestone === 1 ? 'day' : 'days'} to go
+                  {nextMilestone.days === 7 && (
+                    <> (&minus;{stats.weeklyGiftAmount.toLocaleString()} gift)</>
+                  )}
                 </>
               )}
             </div>
@@ -807,8 +810,9 @@ export function DashboardScreen({
                       )
                     ) : (
                       <>
-                        Paused at <strong>{stats.remaining.toLocaleString()}</strong> — clean
-                        days saved.
+                        Slip logged (+1) &middot; Left:{' '}
+                        <strong>{stats.remaining.toLocaleString()}</strong>. Streak
+                        restarts at Day 1.
                       </>
                     )}
                   </div>

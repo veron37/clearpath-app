@@ -39,8 +39,8 @@ export function SlipSupportModal({
 
   const message =
     cleanCount > 0
-      ? `You still built ${cleanCount} clean ${cleanCount === 1 ? 'day' : 'days'} of real self-control. Only your current streak reset—your mission stays paused right where you left off.`
-      : 'Do not let guilt pull you into a spiral. Pause, reset, and come back stronger tomorrow.';
+      ? `You still kept ${cleanCount} clean ${cleanCount === 1 ? 'day' : 'days'} of real self-control. Today's slip adds +1 back to your mission and restarts your streak from Day 1.`
+      : "Today's slip adds +1 to your mission and restarts your streak from Day 1. Don't spiral—reset and come back stronger tomorrow.";
 
   return (
     <div
@@ -87,7 +87,7 @@ export function SlipSupportModal({
             </div>
             <div className="slip-stat-cell">
               <div className="slip-stat-val">{remaining.toLocaleString()}</div>
-              <div className="slip-stat-lbl">Paused at</div>
+              <div className="slip-stat-lbl">Left (+1 slip)</div>
             </div>
           </div>
 

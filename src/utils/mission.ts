@@ -166,10 +166,13 @@ export function computeMissionStats(
 
   const weeklyGiftAmount = Math.max(10, Math.round(mission.initialTarget * 0.05));
   const weeklyBonusCleared = weeklyGiftsEarned * weeklyGiftAmount;
-  const masteryCleared = cleanCount >= 90;
+  const masteryCleared = currentStreak >= 90;
   const remaining = masteryCleared
     ? 0
-    : Math.max(0, mission.initialTarget - cleanCount - weeklyBonusCleared);
+    : Math.max(
+        0,
+        mission.initialTarget - cleanCount + slipCount - weeklyBonusCleared
+      );
 
   const todayKey = todayKeyOverride ?? getTodayKey();
   const entryMap: Record<string, 'clean' | 'slip'> = {};

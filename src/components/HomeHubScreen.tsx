@@ -261,7 +261,7 @@ export function HomeHubScreen({
 
   const dayNumber = Math.min(
     90,
-    Math.max(1, stats.cleanCount + (stats.todayStatus === 'clean' ? 0 : 1))
+    Math.max(1, stats.currentStreak + (stats.todayStatus === 'clean' ? 0 : 1))
   );
   const totalCleared = Math.max(0, mission.initialTarget - stats.remaining);
   const missionProgressPct =
