@@ -374,10 +374,8 @@ export function DashboardScreen({
               ) : (
                 <>
                   Next milestone: <strong>{nextMilestone.label}</strong> &middot;{' '}
-                  {daysToNextMilestone} {daysToNextMilestone === 1 ? 'day' : 'days'} to go
-                  {nextMilestone.days === 7 && (
-                    <> (&minus;{stats.weeklyGiftAmount.toLocaleString()} gift)</>
-                  )}
+                  {daysToNextMilestone} clean{' '}
+                  {daysToNextMilestone === 1 ? 'day' : 'days'} to go
                 </>
               )}
             </div>
