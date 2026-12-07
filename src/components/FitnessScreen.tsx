@@ -484,6 +484,32 @@ export function FitnessScreen({
     return () => window.clearTimeout(timer);
   }, [addedBanner, activeModalMeal]);
 
+  const weightHistory = useMemo(() => {
+    const list = [...(data.weightLogs ?? [])].sort((a, b) =>
+      a.date.localeCompare(b.date)
+    );
+    return list;
+  }, [data.weightLogs]);
+
+  const selectedDateWeight = weightHistory.find(
+    (w) => w.date === selectedDateKey
+  )?.weightKg;
+  const fallbackWeightForDate = [...weightHistory]
+    .reverse()
+    .find((w) => w.date <= selectedDateKey)?.weightKg;
+  const displayWeightForDate =
+    selectedDateWeight ?? fallbackWeightForDate ?? data.weightKg ?? 70;
+
+  useEffect(() => {
+    setNewWeightDraft(String(displayWeightForDate));
+  }, [selectedDateKey, displayWeightForDate]);
+
+  useEffect(() => {
+    if (!weightSavedBanner) return;
+    const id = window.setTimeout(() => setWeightSavedBanner(false), 1800);
+    return () => window.clearTimeout(id);
+  }, [weightSavedBanner]);
+
   const handleAutoDetectCustomFood = async () => {
     const query = customName.trim();
     if (!query) {
@@ -1162,32 +1188,6 @@ export function FitnessScreen({
   );
   const yesterdayKey = addDaysToKey(selectedDateKey, -1);
   const yesterdayLogs = data.fitnessLogs?.[yesterdayKey] ?? [];
-  const weightHistory = useMemo(() => {
-    const list = [...(data.weightLogs ?? [])].sort((a, b) =>
-      a.date.localeCompare(b.date)
-    );
-    return list;
-  }, [data.weightLogs]);
-
-  const selectedDateWeight = weightHistory.find(
-    (w) => w.date === selectedDateKey
-  )?.weightKg;
-  const fallbackWeightForDate = [...weightHistory]
-    .reverse()
-    .find((w) => w.date <= selectedDateKey)?.weightKg;
-  const displayWeightForDate =
-    selectedDateWeight ?? fallbackWeightForDate ?? data.weightKg ?? 70;
-
-  useEffect(() => {
-    setNewWeightDraft(String(displayWeightForDate));
-  }, [selectedDateKey, displayWeightForDate]);
-
-  useEffect(() => {
-    if (!weightSavedBanner) return;
-    const id = window.setTimeout(() => setWeightSavedBanner(false), 1800);
-    return () => window.clearTimeout(id);
-  }, [weightSavedBanner]);
-
   const selectedHealth = data.healthLogs?.[selectedDateKey];
 
   const handleRunSampleHealthSync = async () => {
