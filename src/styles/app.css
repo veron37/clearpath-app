@@ -1763,9 +1763,7 @@ body {
 }
 
 /* Your Journey Weekly Strip + Milestone Stepper */
-.journey-card,
-.quote-card,
-.mood-card {
+.journey-card {
   padding: 16px 18px;
   border-radius: 18px;
   border: 1px solid var(--border);
@@ -1773,6 +1771,17 @@ body {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.quote-card,
+.mood-card {
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .card-head-row {
@@ -1968,21 +1977,25 @@ body {
   border-color: var(--green-sage);
 }
 
-/* Why You Started Quote Card */
-.quote-mark {
-  font-family: 'Fraunces', Georgia, serif;
-  font-size: 40px;
-  line-height: 0.7;
-  color: var(--green-sage-soft);
-  margin-top: 2px;
-  user-select: none;
+/* Why You Started Anchor Card */
+.quote-card {
+  border-left: 3.5px solid var(--green-deep);
+  gap: 8px;
+}
+
+.quote-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--green-sage);
 }
 
 .quote-text {
   font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
-  font-size: 22px;
+  font-size: 17.5px;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.32;
   color: var(--text-main);
 }
 
@@ -1990,22 +2003,17 @@ body {
   animation: fadeSlideIn 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.quote-sub {
-  font-size: 13.5px;
-  color: var(--text-muted);
-}
-
 .quote-dots {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .quote-dot-btn {
   appearance: none;
   border: 0;
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 999px;
   background: #cfd8d3;
   padding: 0;
@@ -2019,50 +2027,55 @@ body {
 }
 
 .quote-dot-btn.active {
-  width: 22px;
+  width: 18px;
   background: var(--green-deep);
 }
 
-/* How Are You Feeling Today Mood Grid */
+:root[data-theme='dark'] .quote-card {
+  border-left-color: #67b68a;
+}
+
+/* Compact Mood Strip */
 .mood-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
 }
 
 .mood-btn {
   appearance: none;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 72px;
-  padding: 10px 6px;
-  border-radius: 14px;
+  gap: 5px;
+  min-height: 38px;
+  padding: 6px 6px;
+  border-radius: 11px;
   border: 1.5px solid var(--border);
-  background: var(--bg-card);
+  background: var(--bg-subtle);
   color: var(--text-main);
-  font: 500 12.5px 'DM Sans', system-ui, sans-serif;
+  font: 600 12px/1 'DM Sans', system-ui, sans-serif;
   cursor: pointer;
+  white-space: nowrap;
   touch-action: manipulation;
   transition: border-color 0.15s, background 0.15s, transform 0.1s;
 }
 
 .mood-btn:hover {
   border-color: var(--green-sage);
-  background: var(--bg-subtle);
+  background: var(--bg-card);
 }
 
 .mood-btn[aria-pressed='true'] {
   border-color: var(--green-deep);
   background: var(--bg-selected);
   color: var(--green-deep);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .mood-emoji {
-  font-size: 22px;
+  font-size: 15px;
   line-height: 1;
 }
 

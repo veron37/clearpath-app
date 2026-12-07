@@ -453,30 +453,27 @@ export function DashboardScreen({
             onMouseEnter={() => setQuotePaused(true)}
             onMouseLeave={() => setQuotePaused(false)}
           >
-            <div className="card-head-title">Why you started</div>
-            <div className="quote-mark" aria-hidden="true">
-              &ldquo;
+            <div className="card-head-row">
+              <span className="quote-eyebrow">Why you started</span>
+              {quoteList.length > 1 && (
+                <div className="quote-dots" role="tablist" aria-label="Your motivations">
+                  {quoteList.map((item, idx) => (
+                    <button
+                      key={item}
+                      type="button"
+                      role="tab"
+                      aria-selected={quoteIndex % quoteList.length === idx}
+                      aria-label={item}
+                      className={`quote-dot-btn${quoteIndex % quoteList.length === idx ? ' active' : ''}`}
+                      onClick={() => setQuoteIndex(idx)}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
             <div key={activeQuote} className="quote-text quote-animate">
               {activeQuote}
             </div>
-            <div className="quote-sub">Who you are becoming</div>
-
-            {quoteList.length > 1 && (
-              <div className="quote-dots" role="tablist" aria-label="Your motivations">
-                {quoteList.map((item, idx) => (
-                  <button
-                    key={item}
-                    type="button"
-                    role="tab"
-                    aria-selected={quoteIndex % quoteList.length === idx}
-                    aria-label={item}
-                    className={`quote-dot-btn${quoteIndex % quoteList.length === idx ? ' active' : ''}`}
-                    onClick={() => setQuoteIndex(idx)}
-                  />
-                ))}
-              </div>
-            )}
           </div>
         );
 
