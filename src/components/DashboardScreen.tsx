@@ -44,28 +44,13 @@ interface DashboardScreenProps {
   onSkipDate: (dateKey: string) => void;
   onSelectMood: (mood: MoodOption) => void;
   onSaveProfile: (patch: Partial<OnboardingData>) => Promise<void>;
-  onOpenTab: (tab: 'workout' | 'notes') => void;
+  onOpenTab: (tab: 'workout' | 'notes' | 'dashboard') => void;
 }
 
-const DEFAULT_HOME_WIDGETS: HomeWidgetId[] = [
+const PROGRESS_CARDS: HomeWidgetId[] = [
   'journey',
+  'insights',
   'why',
-  'mood',
-  'guardrail',
-];
-
-const HOME_WIDGET_META: {
-  id: HomeWidgetId;
-  label: string;
-  desc: string;
-}[] = [
-  { id: 'journey', label: 'Your journey', desc: '7-day strip & 90-day milestones' },
-  { id: 'why', label: 'Why you started', desc: 'Your motivation reminder card' },
-  { id: 'mood', label: 'Mood check-in', desc: 'Daily private feeling tracker' },
-  { id: 'guardrail', label: 'Daily Guardrail', desc: 'Action tip for your peak hour' },
-  { id: 'insights', label: 'Weekly Insights', desc: '7-day consistency & mood trends' },
-  { id: 'workout', label: 'Fitness & Calories', desc: 'Daily calorie & protein tracker' },
-  { id: 'notes', label: 'Latest Notes', desc: 'Recent private journal entries' },
 ];
 
 const MILESTONES = [
@@ -104,9 +89,6 @@ export function DashboardScreen({
   const [celebration, setCelebration] = useState<CelebrationData | null>(null);
   const [clock, setClock] = useState(() => getMidnightClock());
   const [resetInfoOpen, setResetInfoOpen] = useState(false);
-  const [isCustomizing, setIsCustomizing] = useState(false);
-  const [draggedWidget, setDraggedWidget] = useState<HomeWidgetId | null>(null);
-  const [dragOverWidget, setDragOverWidget] = useState<HomeWidgetId | null>(null);
 
   useEffect(() => {
     const syncClock = () => {
@@ -194,6 +176,13 @@ export function DashboardScreen({
     mission.initialTarget > 0
       ? Math.min(100, Math.round((totalCleared / mission.initialTarget) * 100))
       : 0;
+  const totalUrgesWon = Object.values(data.urgeLogs ?? {}).reduce(
+    (sum, list) => sum + list.length,
+    0
+  );
+  const todayUrgesWon = (data.urgeLogs?.[stats.todayKey] ?? []).length;
+  const totalReclaimedHours =
+    Math.round((stats.reclaimedHours + totalUrgesWon * 0.25) * 10) / 10;
 
   // Rolling 7-day strip showing recent past days + today + upcoming locked days
   const rollingPastStart = addDaysToKey(stats.todayKey, -4);
@@ -210,49 +199,6 @@ export function DashboardScreen({
     MILESTONES.find((m) => m.days > 0 && stats.cleanCount < m.days) ??
     MILESTONES[MILESTONES.length - 1];
   const daysToNextMilestone = Math.max(0, nextMilestone.days - stats.cleanCount);
-
-  const activeWidgets =
-    data.homeWidgets && data.homeWidgets.length > 0
-      ? data.homeWidgets
-      : DEFAULT_HOME_WIDGETS;
-
-  const hiddenWidgets = HOME_WIDGET_META.filter(
-    (w) => !activeWidgets.includes(w.id)
-  );
-
-  const updateWidgetOrder = (next: HomeWidgetId[]) => {
-    void onSaveProfile({ homeWidgets: next });
-  };
-
-  const moveWidget = (index: number, delta: -1 | 1) => {
-    const target = index + delta;
-    if (target < 0 || target >= activeWidgets.length) return;
-    const copy = [...activeWidgets];
-    const [item] = copy.splice(index, 1);
-    copy.splice(target, 0, item);
-    updateWidgetOrder(copy);
-  };
-
-  const reorderByDrop = (fromId: HomeWidgetId, toId: HomeWidgetId) => {
-    if (fromId === toId) return;
-    const fromIdx = activeWidgets.indexOf(fromId);
-    const toIdx = activeWidgets.indexOf(toId);
-    if (fromIdx === -1 || toIdx === -1) return;
-    const copy = [...activeWidgets];
-    const [moved] = copy.splice(fromIdx, 1);
-    copy.splice(toIdx, 0, moved);
-    updateWidgetOrder(copy);
-  };
-
-  const removeWidget = (id: HomeWidgetId) => {
-    if (activeWidgets.length <= 1) return;
-    updateWidgetOrder(activeWidgets.filter((w) => w !== id));
-  };
-
-  const addWidget = (id: HomeWidgetId) => {
-    if (activeWidgets.includes(id)) return;
-    updateWidgetOrder([...activeWidgets, id]);
-  };
 
   const recentNotes = (data.notes ?? []).slice(0, 2);
   const insights = computeWeeklyInsights(mission, stats.todayKey);
@@ -665,12 +611,12 @@ export function DashboardScreen({
   };
 
   return (
-    <section className="screen dash-screen tab-screen" aria-label="Daily Mission Dashboard">
+    <section className="screen dash-screen tab-screen" aria-label="Progress and Recovery">
       {/* Top Header */}
       <header className="dash-header">
         <div className="dash-brand">
           <span className="dash-badge">
-            Day {dayNumber} &bull; {stats.currentStreak}d streak
+            Progress &bull; {stats.currentStreak}d streak
           </span>
         </div>
 
@@ -762,7 +708,7 @@ export function DashboardScreen({
               </div>
             )}
 
-            <div className="dash-mini-metrics">
+            <div className="dash-mini-metrics four">
               <div className="dash-metric-pill">
                 <div className="dash-mini-metric-val">{stats.cleanCount}</div>
                 <div className="dash-mini-metric-lbl">Clean days</div>
@@ -772,7 +718,15 @@ export function DashboardScreen({
                 <div className="dash-mini-metric-lbl">Best streak</div>
               </div>
               <div className="dash-metric-pill">
-                <div className="dash-mini-metric-val">{stats.reclaimedHours}h</div>
+                <div className="dash-mini-metric-val">{totalUrgesWon}</div>
+                <div className="dash-mini-metric-lbl">
+                  {todayUrgesWon > 0
+                    ? `Urges won (+${todayUrgesWon})`
+                    : 'Urges won'}
+                </div>
+              </div>
+              <div className="dash-metric-pill">
+                <div className="dash-mini-metric-val">{totalReclaimedHours}h</div>
                 <div className="dash-mini-metric-lbl">Won back</div>
               </div>
             </div>
@@ -873,129 +827,15 @@ export function DashboardScreen({
           </div>
         </div>
 
-        {/* 2. CUSTOMIZABLE & DRAGGABLE HOME WIDGETS */}
+        {/* 2. RECOVERY PROGRESS CARDS */}
         <div className="dash-widgets-col">
-          <div className="dash-customize-bar">
-            <span className="dash-customize-hint">
-              {isCustomizing
-                ? 'Drag cards or tap arrows to reorder'
-                : 'Your Home cards'}
-            </span>
-            <div className="dash-customize-actions">
-              {isCustomizing && (
-                <button
-                  type="button"
-                  className="icon-pill-btn"
-                  onClick={() => updateWidgetOrder(DEFAULT_HOME_WIDGETS)}
-                >
-                  Reset
-                </button>
-              )}
-              <button
-                type="button"
-                className={`dash-customize-btn${isCustomizing ? ' active' : ''}`}
-                onClick={() => setIsCustomizing((c) => !c)}
-              >
-                {isCustomizing ? 'Done' : 'Customize'}
-              </button>
-            </div>
-          </div>
-
           <div className="dash-widgets-stack">
-            {activeWidgets.map((widgetId, idx) => {
-              const meta = HOME_WIDGET_META.find((m) => m.id === widgetId);
-              const isDragging = draggedWidget === widgetId;
-              const isDragOver = dragOverWidget === widgetId;
-
-              return (
-                <div
-                  key={widgetId}
-                  draggable={isCustomizing}
-                  onDragStart={() => setDraggedWidget(widgetId)}
-                  onDragOver={(e) => {
-                    if (!isCustomizing) return;
-                    e.preventDefault();
-                    if (dragOverWidget !== widgetId) {
-                      setDragOverWidget(widgetId);
-                    }
-                  }}
-                  onDrop={(e) => {
-                    if (!isCustomizing || !draggedWidget) return;
-                    e.preventDefault();
-                    reorderByDrop(draggedWidget, widgetId);
-                    setDraggedWidget(null);
-                    setDragOverWidget(null);
-                  }}
-                  onDragEnd={() => {
-                    setDraggedWidget(null);
-                    setDragOverWidget(null);
-                  }}
-                  className={`dash-widget-frame${isCustomizing ? ' is-editing' : ''}${isDragging ? ' is-dragging' : ''}${isDragOver ? ' is-drag-over' : ''}`}
-                >
-                  {isCustomizing && (
-                    <div className="dash-widget-controls">
-                      <span className="dash-widget-drag-label">
-                        <span aria-hidden="true">&#8942;&#8942;</span>{' '}
-                        {meta?.label ?? widgetId}
-                      </span>
-                      <div className="dash-widget-btns">
-                        <button
-                          type="button"
-                          className="widget-ctrl-btn"
-                          disabled={idx === 0}
-                          onClick={() => moveWidget(idx, -1)}
-                          aria-label={`Move ${meta?.label ?? widgetId} up`}
-                        >
-                          &uarr;
-                        </button>
-                        <button
-                          type="button"
-                          className="widget-ctrl-btn"
-                          disabled={idx === activeWidgets.length - 1}
-                          onClick={() => moveWidget(idx, 1)}
-                          aria-label={`Move ${meta?.label ?? widgetId} down`}
-                        >
-                          &darr;
-                        </button>
-                        <button
-                          type="button"
-                          className="widget-ctrl-btn hide"
-                          disabled={activeWidgets.length <= 1}
-                          onClick={() => removeWidget(widgetId)}
-                          aria-label={`Hide ${meta?.label ?? widgetId}`}
-                        >
-                          Hide
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {renderWidget(widgetId)}
-                </div>
-              );
-            })}
+            {PROGRESS_CARDS.map((widgetId) => (
+              <div key={widgetId} className="dash-widget-frame">
+                {renderWidget(widgetId)}
+              </div>
+            ))}
           </div>
-
-          {isCustomizing && hiddenWidgets.length > 0 && (
-            <div className="dash-add-widgets-card">
-              <div className="section-mini-title" style={{ marginBottom: '6px' }}>
-                Add to Home
-              </div>
-              <div className="dash-add-widgets-grid">
-                {hiddenWidgets.map((w) => (
-                  <button
-                    key={w.id}
-                    type="button"
-                    className="dash-add-widget-btn"
-                    onClick={() => addWidget(w.id)}
-                  >
-                    <span>+ {w.label}</span>
-                    <span className="dash-add-widget-desc">{w.desc}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </div>
 

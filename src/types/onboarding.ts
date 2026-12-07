@@ -46,6 +46,17 @@ export interface HealthDailyEntry {
   syncedAt?: string;
 }
 
+export interface ChecklistItem {
+  id: string;
+  label: string;
+}
+
+export interface UrgeResistedEntry {
+  id: string;
+  trigger?: string;
+  loggedAt: string;
+}
+
 export interface OnboardingData {
   goal?: GoalOption;
   age?: number;
@@ -72,6 +83,9 @@ export interface OnboardingData {
   waterLogs?: Record<string, number>; // YYYY-MM-DD -> ml drank
   weightLogs?: WeightLogEntry[];
   healthLogs?: Record<string, HealthDailyEntry>; // YYYY-MM-DD -> Apple Health Shortcut sync
+  dailyChecklist?: ChecklistItem[];
+  dailyChecklistLogs?: Record<string, string[]>; // YYYY-MM-DD -> completed ChecklistItem IDs
+  urgeLogs?: Record<string, UrgeResistedEntry[]>; // YYYY-MM-DD -> urges resisted entries
   signatureDataUrl?: string;
   signedAt?: string;
   createdAt?: string;
@@ -81,6 +95,8 @@ export type DayStatus = 'clean' | 'slip';
 export type MoodOption = 'Calm' | 'Okay' | 'Tense' | 'Low';
 export type NoteTag = 'Reflection' | 'Win' | 'Urge' | 'Trigger' | 'Workout';
 export type HomeWidgetId =
+  | 'urges'
+  | 'checklist'
   | 'journey'
   | 'why'
   | 'mood'

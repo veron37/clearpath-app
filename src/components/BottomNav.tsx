@@ -1,4 +1,4 @@
-export type MainTabId = 'dashboard' | 'workout' | 'notes' | 'profile';
+export type MainTabId = 'dashboard' | 'progress' | 'workout' | 'profile';
 
 interface BottomNavProps {
   activeTab: MainTabId;
@@ -32,6 +32,29 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
 
       <button
         type="button"
+        className={`bottom-nav-item${activeTab === 'progress' ? ' active' : ''}`}
+        aria-current={activeTab === 'progress' ? 'page' : undefined}
+        onClick={() => onSelectTab('progress')}
+      >
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M3 3v18h18" />
+          <path d="M7 14l4-4 4 3 5-6" />
+        </svg>
+        <span>Progress</span>
+      </button>
+
+      <button
+        type="button"
         className={`bottom-nav-item${activeTab === 'workout' ? ' active' : ''}`}
         aria-current={activeTab === 'workout' ? 'page' : undefined}
         onClick={() => onSelectTab('workout')}
@@ -50,29 +73,6 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
           <path d="M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11" />
         </svg>
         <span>Fitness</span>
-      </button>
-
-      <button
-        type="button"
-        className={`bottom-nav-item${activeTab === 'notes' ? ' active' : ''}`}
-        aria-current={activeTab === 'notes' ? 'page' : undefined}
-        onClick={() => onSelectTab('notes')}
-      >
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M12 20h9" />
-          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-        </svg>
-        <span>Notes</span>
       </button>
 
       <button

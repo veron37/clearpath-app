@@ -9,6 +9,7 @@ type SortOrder = 'newest' | 'oldest';
 interface NotesScreenProps {
   data: OnboardingData;
   onSaveProfile: (patch: Partial<OnboardingData>) => Promise<void>;
+  onBack?: () => void;
 }
 
 const DRAFT_KEY = 'clearpath_note_draft_v1';
@@ -52,7 +53,7 @@ function formatNoteDate(iso: string): string {
   });
 }
 
-export function NotesScreen({ data, onSaveProfile }: NotesScreenProps) {
+export function NotesScreen({ data, onSaveProfile, onBack }: NotesScreenProps) {
   const notes = data.notes ?? [];
   const initialDraft = loadDraft();
 
@@ -217,7 +218,16 @@ export function NotesScreen({ data, onSaveProfile }: NotesScreenProps) {
   return (
     <section className="screen tab-screen" aria-label="Private Recovery Notes">
       <header className="dash-header">
-        <div className="dash-brand">
+        <div className="dash-brand" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          {onBack && (
+            <button
+              type="button"
+              className="icon-pill-btn"
+              onClick={onBack}
+            >
+              &lsaquo; Home
+            </button>
+          )}
           <span className="dash-badge">
             {notes.length} {notes.length === 1 ? 'note' : 'notes'}
           </span>

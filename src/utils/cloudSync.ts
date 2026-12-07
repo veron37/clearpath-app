@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import type {
+  ChecklistItem,
   DayEntry,
   DayStatus,
   FitnessProfile,
@@ -13,6 +14,7 @@ import type {
   NoteItem,
   OnboardingData,
   ThemeMode,
+  UrgeResistedEntry,
   WeightLogEntry,
 } from '../types/onboarding';
 import { computeMissionStats, toArray } from './mission';
@@ -179,6 +181,12 @@ export async function fetchUserBundle(
     ?.clearpath_weight_logs as WeightLogEntry[] | undefined;
   const metaHealthLogs = userAuthRes.data.user?.user_metadata
     ?.clearpath_health_logs as Record<string, HealthDailyEntry> | undefined;
+  const metaChecklist = userAuthRes.data.user?.user_metadata
+    ?.clearpath_daily_checklist as ChecklistItem[] | undefined;
+  const metaChecklistLogs = userAuthRes.data.user?.user_metadata
+    ?.clearpath_daily_checklist_logs as Record<string, string[]> | undefined;
+  const metaUrgeLogs = userAuthRes.data.user?.user_metadata
+    ?.clearpath_urge_logs as Record<string, UrgeResistedEntry[]> | undefined;
   const metaTheme = userAuthRes.data.user?.user_metadata?.clearpath_theme as
     | ThemeMode
     | undefined;
@@ -202,6 +210,17 @@ export async function fetchUserBundle(
   const resolvedHealthLogs =
     metaHealthLogs && typeof metaHealthLogs === 'object'
       ? metaHealthLogs
+      : undefined;
+  const resolvedChecklist = Array.isArray(metaChecklist)
+    ? metaChecklist
+    : undefined;
+  const resolvedChecklistLogs =
+    metaChecklistLogs && typeof metaChecklistLogs === 'object'
+      ? metaChecklistLogs
+      : undefined;
+  const resolvedUrgeLogs =
+    metaUrgeLogs && typeof metaUrgeLogs === 'object'
+      ? metaUrgeLogs
       : undefined;
   const resolvedTheme =
     metaTheme === 'light' || metaTheme === 'dark'
@@ -234,6 +253,9 @@ export async function fetchUserBundle(
         waterLogs: resolvedWaterLogs,
         weightLogs: resolvedWeightLogs,
         healthLogs: resolvedHealthLogs,
+        dailyChecklist: resolvedChecklist,
+        dailyChecklistLogs: resolvedChecklistLogs,
+        urgeLogs: resolvedUrgeLogs,
         signatureDataUrl: profile.signature_data_url ?? undefined,
         signedAt: profile.signed_at ?? undefined,
         createdAt: profile.created_at,
@@ -248,6 +270,9 @@ export async function fetchUserBundle(
         waterLogs: resolvedWaterLogs,
         weightLogs: resolvedWeightLogs,
         healthLogs: resolvedHealthLogs,
+        dailyChecklist: resolvedChecklist,
+        dailyChecklistLogs: resolvedChecklistLogs,
+        urgeLogs: resolvedUrgeLogs,
       };
 
   const mission: MissionState = missionRow
@@ -302,6 +327,22 @@ function buildMetadataPatch(data: Partial<OnboardingData>): Record<string, unkno
       .sort(([a], [b]) => b.localeCompare(a))
       .slice(0, 14);
     metaPatch.clearpath_health_logs = Object.fromEntries(recentHealth);
+  }
+  if (data.dailyChecklist !== undefined) {
+    metaPatch.clearpath_daily_checklist = data.dailyChecklist;
+  }
+  if (data.dailyChecklistLogs !== undefined) {
+    const recentChecklistLogs = Object.entries(data.dailyChecklistLogs)
+      .sort(([a], [b]) => b.localeCompare(a))
+      .slice(0, 14);
+    metaPatch.clearpath_daily_checklist_logs =
+      Object.fromEntries(recentChecklistLogs);
+  }
+  if (data.urgeLogs !== undefined) {
+    const recentUrgeLogs = Object.entries(data.urgeLogs)
+      .sort(([a], [b]) => b.localeCompare(a))
+      .slice(0, 14);
+    metaPatch.clearpath_urge_logs = Object.fromEntries(recentUrgeLogs);
   }
   return metaPatch;
 }

@@ -9,6 +9,7 @@ import { SignatureScreen } from './components/SignatureScreen';
 import { BlueprintSummaryScreen } from './components/BlueprintSummaryScreen';
 import { AuthScreen, type AuthMode } from './components/AuthScreen';
 import { DashboardScreen } from './components/DashboardScreen';
+import { HomeHubScreen } from './components/HomeHubScreen';
 import { FitnessScreen } from './components/FitnessScreen';
 import { NotesScreen } from './components/NotesScreen';
 import { BottomNav } from './components/BottomNav';
@@ -72,6 +73,7 @@ type ScreenId =
   | 'auth'
   | 'dashboard'
   | 'workout'
+  | 'progress'
   | 'notes'
   | 'profile'
   | 'admin';
@@ -91,6 +93,7 @@ function loadSavedTab(): ScreenId {
     if (
       saved === 'dashboard' ||
       saved === 'workout' ||
+      saved === 'progress' ||
       saved === 'notes' ||
       saved === 'profile'
     ) {
@@ -119,6 +122,20 @@ function mergeOnboardingWithLocal(
       ? {
           ...(local.waterLogs ?? {}),
           ...(cloud.waterLogs ?? {}),
+        }
+      : undefined;
+  const mergedChecklistLogs =
+    cloud.dailyChecklistLogs || local.dailyChecklistLogs
+      ? {
+          ...(local.dailyChecklistLogs ?? {}),
+          ...(cloud.dailyChecklistLogs ?? {}),
+        }
+      : undefined;
+  const mergedUrgeLogs =
+    cloud.urgeLogs || local.urgeLogs
+      ? {
+          ...(local.urgeLogs ?? {}),
+          ...(cloud.urgeLogs ?? {}),
         }
       : undefined;
 
@@ -169,6 +186,9 @@ function mergeOnboardingWithLocal(
     waterLogs: mergedWaterLogs,
     weightLogs: mergedWeightLogs,
     healthLogs: mergedHealthLogs,
+    dailyChecklist: cloud.dailyChecklist ?? local.dailyChecklist,
+    dailyChecklistLogs: mergedChecklistLogs,
+    urgeLogs: mergedUrgeLogs,
     signatureDataUrl: cloud.signatureDataUrl ?? local.signatureDataUrl,
     signedAt: cloud.signedAt ?? local.signedAt,
   };
@@ -325,6 +345,7 @@ export function App() {
     if (
       screen === 'dashboard' ||
       screen === 'workout' ||
+      screen === 'progress' ||
       screen === 'notes' ||
       screen === 'profile'
     ) {
@@ -456,6 +477,7 @@ export function App() {
         const alreadyInAppTab =
           screenRef.current === 'dashboard' ||
           screenRef.current === 'workout' ||
+          screenRef.current === 'progress' ||
           screenRef.current === 'notes' ||
           screenRef.current === 'profile';
         if (!isAdminUrl() && !alreadyInAppTab) {
@@ -610,6 +632,9 @@ export function App() {
           'waterLogs',
           'weightLogs',
           'healthLogs',
+          'dailyChecklist',
+          'dailyChecklistLogs',
+          'urgeLogs',
         ]);
         const isMetadataOnly =
           patchKeys.length > 0 &&
@@ -1047,6 +1072,7 @@ export function App() {
   const isTabScreen =
     screen === 'dashboard' ||
     screen === 'workout' ||
+    screen === 'progress' ||
     screen === 'notes' ||
     screen === 'profile';
 
@@ -1251,6 +1277,16 @@ export function App() {
         )}
 
         {screen === 'dashboard' && (
+          <HomeHubScreen
+            data={data}
+            mission={mission}
+            onSelectMood={handleSelectMood}
+            onSaveProfile={handleSaveProfile}
+            onOpenTab={(tab) => setScreen(tab)}
+          />
+        )}
+
+        {screen === 'progress' && (
           <DashboardScreen
             data={data}
             mission={mission}
@@ -1274,7 +1310,11 @@ export function App() {
         )}
 
         {screen === 'notes' && (
-          <NotesScreen data={data} onSaveProfile={handleSaveProfile} />
+          <NotesScreen
+            data={data}
+            onSaveProfile={handleSaveProfile}
+            onBack={() => setScreen('dashboard')}
+          />
         )}
 
         {screen === 'profile' && (
@@ -1299,7 +1339,7 @@ export function App() {
 
         {isTabScreen && (
           <BottomNav
-            activeTab={screen}
+            activeTab={screen === 'notes' ? 'dashboard' : screen}
             onSelectTab={(tab) => setScreen(tab)}
           />
         )}
