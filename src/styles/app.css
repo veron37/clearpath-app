@@ -6581,15 +6581,6 @@ body {
   margin-bottom: 14px;
 }
 
-.fitness-seg.three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.fitness-seg.three .fitness-seg-btn {
-  font-size: 12.5px;
-  padding: 0 6px;
-}
-
 .fitness-seg-btn {
   height: 36px;
   border: 0;
@@ -8316,37 +8307,101 @@ body {
   opacity: 1;
 }
 
-/* Recent Custom & AI Food Presets */
-.fitness-recent-panel {
+/* Recent Custom & AI Food Presets (inline strip above Measure in) */
+.fitness-recent-inline {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
 }
 
-.fitness-recent-row {
+.fitness-recent-inline-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  border: 1px solid var(--border);
-  background: var(--bg-subtle);
+  gap: 8px;
 }
 
-.fitness-recent-main {
-  flex: 1;
+.fitness-recent-hint {
+  font-size: 11px;
+  color: var(--text-soft);
+}
+
+.fitness-recent-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.fitness-recent-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.fitness-recent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  padding: 6px 8px 6px 10px;
+  flex: none;
+  max-width: 230px;
+  transition: border-color 0.15s;
+}
+
+.fitness-recent-chip:hover {
+  border-color: var(--green-sage);
+}
+
+.fitness-recent-chip-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
 }
 
-.fitness-recent-main .fitness-food-name {
-  white-space: normal;
-  line-height: 1.3;
+.fitness-recent-chip-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 185px;
 }
 
-.fitness-recent-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.fitness-recent-chip-meta {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--green-deep);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+:root[data-theme='dark'] .fitness-recent-chip-meta {
+  color: #9adab0;
+}
+
+.fitness-recent-chip-del {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 15px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
   flex: none;
+}
+
+.fitness-recent-chip-del:hover {
+  color: var(--text-main);
 }

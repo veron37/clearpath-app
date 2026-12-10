@@ -38,7 +38,7 @@ interface FitnessScreenProps {
 }
 
 type HubTab = 'tracker' | 'diet';
-type AddMode = 'foods' | 'custom' | 'recent';
+type AddMode = 'foods' | 'custom';
 
 interface DetectedFoodDraft {
   id: string;
@@ -198,7 +198,6 @@ export function FitnessScreen({
   const [customAutoNote, setCustomAutoNote] = useState<string | null>(null);
   const [detectedItems, setDetectedItems] = useState<DetectedFoodDraft[] | null>(null);
   const [lastAiQuery, setLastAiQuery] = useState<string | null>(null);
-  const [recentSearch, setRecentSearch] = useState('');
 
   // Edit logged food item modal state
   const [editingItem, setEditingItem] = useState<MealLogItem | null>(null);
@@ -503,20 +502,20 @@ export function FitnessScreen({
 
   const recentFoodsList = data.recentFoods ?? [];
   const filteredRecentFoods = useMemo(() => {
-    const q = recentSearch.trim().toLowerCase();
+    const q = customName.trim().toLowerCase();
     if (!q) return recentFoodsList;
-    return recentFoodsList.filter(
+    const matches = recentFoodsList.filter(
       (p) =>
         p.label.toLowerCase().includes(q) ||
         (p.query?.toLowerCase().includes(q) ?? false)
     );
-  }, [recentFoodsList, recentSearch]);
+    return matches.length > 0 ? matches : recentFoodsList;
+  }, [recentFoodsList, customName]);
 
   const openMealModal = (meal: MealSlot) => {
     setActiveModalMeal(meal);
     setAddMode('foods');
     setFoodSearch('');
-    setRecentSearch('');
     setFoodCategory('All');
     setSelectedFood(COMMON_FOODS[0]);
     setFoodQty(getFoodDefaultAmount(COMMON_FOODS[0]));
@@ -2215,7 +2214,7 @@ export function FitnessScreen({
               </div>
             )}
 
-            <div className="fitness-seg three" style={{ marginBottom: 0 }}>
+            <div className="fitness-seg" style={{ marginBottom: 0 }}>
               <button
                 type="button"
                 className={`fitness-seg-btn${addMode === 'foods' ? ' active' : ''}`}
@@ -2224,7 +2223,7 @@ export function FitnessScreen({
                   setAddedBanner(null);
                 }}
               >
-                Quick List
+                Quick Food List
               </button>
               <button
                 type="button"
@@ -2235,16 +2234,6 @@ export function FitnessScreen({
                 }}
               >
                 Custom &amp; AI
-              </button>
-              <button
-                type="button"
-                className={`fitness-seg-btn${addMode === 'recent' ? ' active' : ''}`}
-                onClick={() => {
-                  setAddMode('recent');
-                  setAddedBanner(null);
-                }}
-              >
-                Recent{recentFoodsList.length > 0 ? ` (${recentFoodsList.length})` : ''}
               </button>
             </div>
 
@@ -2449,6 +2438,43 @@ export function FitnessScreen({
 
                 {customAutoNote && (
                   <div className="fitness-auto-note">{customAutoNote}</div>
+                )}
+
+                {!detectedItems && recentFoodsList.length > 0 && (
+                  <div className="fitness-recent-inline">
+                    <div className="fitness-recent-inline-head">
+                      <span className="fitness-field-label" style={{ margin: 0 }}>
+                        Recent ({recentFoodsList.length})
+                      </span>
+                      <span className="fitness-recent-hint">Tap to add</span>
+                    </div>
+                    <div className="fitness-recent-strip">
+                      {filteredRecentFoods.map((preset) => (
+                        <div key={preset.id} className="fitness-recent-chip">
+                          <button
+                            type="button"
+                            className="fitness-recent-chip-btn"
+                            onClick={() => void handleAddRecentPreset(preset)}
+                          >
+                            <span className="fitness-recent-chip-title">
+                              + {preset.label}
+                            </span>
+                            <span className="fitness-recent-chip-meta">
+                              {preset.totalCalories} kcal · {preset.totalProtein}g P
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className="fitness-recent-chip-del"
+                            aria-label={`Remove ${preset.label} from recent`}
+                            onClick={() => void handleRemoveRecentPreset(preset.id)}
+                          >
+                            &times;
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 )}
 
                 {detectedItems && detectedItems.length > 0 ? (
@@ -2689,75 +2715,6 @@ export function FitnessScreen({
                   <button
                     type="button"
                     className="secondary-btn"
-                    onClick={() => setActiveModalMeal(null)}
-                  >
-                    Done
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {addMode === 'recent' && (
-              <div className="fitness-recent-panel">
-                {recentFoodsList.length > 0 ? (
-                  <>
-                    <input
-                      type="search"
-                      className="fitness-search-input"
-                      placeholder="Search recent custom & AI meals..."
-                      value={recentSearch}
-                      onChange={(e) => setRecentSearch(e.target.value)}
-                    />
-                    <div className="fitness-food-list">
-                      {filteredRecentFoods.map((preset) => (
-                        <div key={preset.id} className="fitness-recent-row">
-                          <div className="fitness-recent-main">
-                            <div className="fitness-food-name">{preset.label}</div>
-                            <div className="fitness-food-unit">
-                              {preset.totalCalories} kcal · {preset.totalProtein}g P
-                              {preset.items.length > 1 &&
-                                ` · ${preset.items.length} items`}
-                            </div>
-                          </div>
-                          <div className="fitness-recent-actions">
-                            <button
-                              type="button"
-                              className="fitness-add-btn"
-                              onClick={() => void handleAddRecentPreset(preset)}
-                            >
-                              + Add
-                            </button>
-                            <button
-                              type="button"
-                              className="fitness-remove-btn"
-                              aria-label={`Delete ${preset.label} from recent`}
-                              onClick={() => void handleRemoveRecentPreset(preset.id)}
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                      {filteredRecentFoods.length === 0 && (
-                        <div className="fitness-food-empty">
-                          No recent matches for &ldquo;{recentSearch}&rdquo;.
-                        </div>
-                      )}
-                    </div>
-                  </>
-                ) : (
-                  <div className="fitness-food-empty">
-                    Any food or AI meal you add under <strong>Custom &amp; AI</strong> is
-                    saved here automatically so you can log it in 1 tap next time without
-                    calling AI again.
-                  </div>
-                )}
-
-                <div className="fitness-modal-actions">
-                  <button
-                    type="button"
-                    className="secondary-btn"
-                    style={{ width: '100%' }}
                     onClick={() => setActiveModalMeal(null)}
                   >
                     Done
