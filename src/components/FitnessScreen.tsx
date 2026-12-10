@@ -18,6 +18,8 @@ import type {
   MealLogItem,
   MealSlot,
   OnboardingData,
+  SavedFoodPreset,
+  SavedFoodPresetItem,
   WeightLogEntry,
   WorkoutFrequency,
 } from '../types/onboarding';
@@ -36,7 +38,7 @@ interface FitnessScreenProps {
 }
 
 type HubTab = 'tracker' | 'diet';
-type AddMode = 'foods' | 'custom';
+type AddMode = 'foods' | 'custom' | 'recent';
 
 interface DetectedFoodDraft {
   id: string;
@@ -195,6 +197,8 @@ export function FitnessScreen({
   const [detectingFood, setDetectingFood] = useState(false);
   const [customAutoNote, setCustomAutoNote] = useState<string | null>(null);
   const [detectedItems, setDetectedItems] = useState<DetectedFoodDraft[] | null>(null);
+  const [lastAiQuery, setLastAiQuery] = useState<string | null>(null);
+  const [recentSearch, setRecentSearch] = useState('');
 
   // Edit logged food item modal state
   const [editingItem, setEditingItem] = useState<MealLogItem | null>(null);
@@ -440,26 +444,79 @@ export function FitnessScreen({
     });
   }, [foodSearch, foodCategory]);
 
-  const persistSelectedLogs = async (nextItems: MealLogItem[]) => {
+  const buildTrimmedLogs = (nextItems: MealLogItem[]) => {
     const currentLogs = { ...(data.fitnessLogs ?? {}) };
     if (nextItems.length === 0) {
       delete currentLogs[selectedDateKey];
     } else {
       currentLogs[selectedDateKey] = nextItems;
     }
-    // Retain up to 365 days of history locally
-    const trimmed = Object.fromEntries(
+    return Object.fromEntries(
       Object.entries(currentLogs)
         .sort(([a], [b]) => b.localeCompare(a))
         .slice(0, 365)
     );
-    await onSaveProfile({ fitnessLogs: trimmed });
   };
+
+  const persistSelectedLogs = async (nextItems: MealLogItem[]) => {
+    await onSaveProfile({ fitnessLogs: buildTrimmedLogs(nextItems) });
+  };
+
+  const buildNextRecentFoods = (
+    presetItems: SavedFoodPresetItem[],
+    queryText?: string | null
+  ): SavedFoodPreset[] => {
+    const label = presetItems
+      .map((i) =>
+        i.unit === 'serving'
+          ? `${formatQty(i.quantity)}× ${i.name}`
+          : `${formatQty(i.quantity)} ${i.unit} ${i.name}`
+      )
+      .join(' · ');
+    const totalCalories = presetItems.reduce((s, i) => s + i.calories, 0);
+    const totalProtein =
+      Math.round(presetItems.reduce((s, i) => s + i.protein, 0) * 10) / 10;
+    const cleanQuery = queryText?.trim() || undefined;
+    const normQuery = cleanQuery?.toLowerCase().replace(/\s+/g, ' ');
+    const normLabel = label.toLowerCase();
+
+    const preset: SavedFoodPreset = {
+      id: `rf-${Date.now()}`,
+      ...(cleanQuery ? { query: cleanQuery } : {}),
+      label,
+      totalCalories,
+      totalProtein,
+      items: presetItems,
+      savedAt: new Date().toISOString(),
+    };
+
+    const existing = data.recentFoods ?? [];
+    const filtered = existing.filter((p) => {
+      const pLabel = p.label.trim().toLowerCase();
+      const pQuery = p.query?.trim().toLowerCase().replace(/\s+/g, ' ');
+      if (normQuery && pQuery && pQuery === normQuery) return false;
+      if (pLabel === normLabel) return false;
+      return true;
+    });
+    return [preset, ...filtered].slice(0, 30);
+  };
+
+  const recentFoodsList = data.recentFoods ?? [];
+  const filteredRecentFoods = useMemo(() => {
+    const q = recentSearch.trim().toLowerCase();
+    if (!q) return recentFoodsList;
+    return recentFoodsList.filter(
+      (p) =>
+        p.label.toLowerCase().includes(q) ||
+        (p.query?.toLowerCase().includes(q) ?? false)
+    );
+  }, [recentFoodsList, recentSearch]);
 
   const openMealModal = (meal: MealSlot) => {
     setActiveModalMeal(meal);
     setAddMode('foods');
     setFoodSearch('');
+    setRecentSearch('');
     setFoodCategory('All');
     setSelectedFood(COMMON_FOODS[0]);
     setFoodQty(getFoodDefaultAmount(COMMON_FOODS[0]));
@@ -473,6 +530,7 @@ export function FitnessScreen({
     setDetectingFood(false);
     setCustomAutoNote(null);
     setDetectedItems(null);
+    setLastAiQuery(null);
   };
 
   useEffect(() => {
@@ -519,6 +577,43 @@ export function FitnessScreen({
 
     setCustomError(null);
     setCustomAutoNote(null);
+
+    // Check saved Recent history cache first before calling Gemini AI
+    const normQuery = query.toLowerCase().replace(/\s+/g, ' ');
+    const cachedPreset = (data.recentFoods ?? []).find((p) => {
+      const pQuery = p.query?.trim().toLowerCase().replace(/\s+/g, ' ');
+      const pLabel = p.label.trim().toLowerCase().replace(/\s+/g, ' ');
+      return pQuery === normQuery || pLabel === normQuery;
+    });
+    if (cachedPreset && cachedPreset.items.length > 0) {
+      setLastAiQuery(cachedPreset.query ?? query);
+      if (cachedPreset.items.length === 1) {
+        const single = cachedPreset.items[0];
+        setDetectedItems(null);
+        setCustomName(single.name);
+        setCustomUnit(single.unit);
+        setCustomQty(String(single.quantity));
+        setCustomCalories(String(single.caloriesPerRef));
+        setCustomProtein(String(single.proteinPerRef));
+        setCustomAutoNote('Loaded from Recent history — instant (zero AI call).');
+      } else {
+        setDetectedItems(
+          cachedPreset.items.map((item) => ({
+            id: makeMealId(),
+            name: item.name,
+            quantity: String(item.quantity),
+            unit: item.unit,
+            caloriesPerRef: String(item.caloriesPerRef),
+            proteinPerRef: String(item.proteinPerRef),
+          }))
+        );
+        setCustomAutoNote(
+          `Loaded ${cachedPreset.items.length} items from Recent history — instant (zero AI call).`
+        );
+      }
+      return;
+    }
+
     setDetectingFood(true);
     try {
       let accessToken = '';
@@ -568,6 +663,7 @@ export function FitnessScreen({
           ? dataRes.items
           : [dataRes];
 
+      setLastAiQuery(query);
       if (items.length === 1) {
         const single = items[0];
         setDetectedItems(null);
@@ -668,6 +764,7 @@ export function FitnessScreen({
 
     if (detectedItems && detectedItems.length > 0) {
       const newItems: MealLogItem[] = [];
+      const presetItems: SavedFoodPresetItem[] = [];
       for (const draft of detectedItems) {
         const draftName = draft.name.trim();
         if (!draftName) {
@@ -697,6 +794,15 @@ export function FitnessScreen({
           calories,
           protein,
         });
+        presetItems.push({
+          name: draftName,
+          quantity: qty,
+          unit: draft.unit,
+          caloriesPerRef: calRef,
+          proteinPerRef: proRef,
+          calories,
+          protein,
+        });
       }
 
       const totalKcal = newItems.reduce((sum, item) => sum + item.calories, 0);
@@ -704,13 +810,17 @@ export function FitnessScreen({
         Math.round(newItems.reduce((sum, item) => sum + item.protein, 0) * 10) / 10;
 
       setCustomError(null);
-      await persistSelectedLogs([...selectedLogs, ...newItems]);
+      await onSaveProfile({
+        fitnessLogs: buildTrimmedLogs([...selectedLogs, ...newItems]),
+        recentFoods: buildNextRecentFoods(presetItems, lastAiQuery),
+      });
       setAddedBanner(
-        `Added ${newItems.length} items (${totalKcal} kcal · ${totalPro}g P)`
+        `Added ${newItems.length} items (${totalKcal} kcal · ${totalPro}g P) · Saved to Recent`
       );
       setCustomName('');
       setDetectedItems(null);
       setCustomAutoNote(null);
+      setLastAiQuery(null);
       return;
     }
 
@@ -756,19 +866,58 @@ export function FitnessScreen({
       calories,
       protein,
     };
+    const presetItem: SavedFoodPresetItem = {
+      name,
+      quantity: qty,
+      unit: customUnit,
+      caloriesPerRef: calRef,
+      proteinPerRef: proRef,
+      calories,
+      protein,
+    };
 
     setCustomError(null);
-    await persistSelectedLogs([...selectedLogs, newItem]);
+    await onSaveProfile({
+      fitnessLogs: buildTrimmedLogs([...selectedLogs, newItem]),
+      recentFoods: buildNextRecentFoods([presetItem], lastAiQuery),
+    });
     const label =
       customUnit === 'serving'
         ? `${formatQty(qty)}× ${name}`
         : `${formatQty(qty)} ${customUnit} ${name}`;
-    setAddedBanner(`Added ${label} (${calories} kcal · ${protein}g P)`);
+    setAddedBanner(`Added ${label} (${calories} kcal · ${protein}g P) · Saved to Recent`);
     setCustomName('');
     setCustomQty(customUnit === 'serving' ? '1' : '100');
     setCustomCalories('');
     setCustomProtein('');
     setCustomAutoNote(null);
+    setLastAiQuery(null);
+  };
+
+  const handleAddRecentPreset = async (preset: SavedFoodPreset) => {
+    if (!activeModalMeal) return;
+    const newItems: MealLogItem[] = preset.items.map((item) => ({
+      id: makeMealId(),
+      meal: activeModalMeal,
+      name: item.name,
+      quantity: item.quantity,
+      unitLabel: item.unit,
+      calories: item.calories,
+      protein: item.protein,
+    }));
+    const nextRecent = buildNextRecentFoods(preset.items, preset.query);
+    await onSaveProfile({
+      fitnessLogs: buildTrimmedLogs([...selectedLogs, ...newItems]),
+      recentFoods: nextRecent,
+    });
+    setAddedBanner(
+      `Added ${preset.label} (${preset.totalCalories} kcal · ${preset.totalProtein}g P)`
+    );
+  };
+
+  const handleRemoveRecentPreset = async (presetId: string) => {
+    const nextRecent = (data.recentFoods ?? []).filter((p) => p.id !== presetId);
+    await onSaveProfile({ recentFoods: nextRecent });
   };
 
   const handleRemoveMealItem = async (id: string) => {
@@ -2066,7 +2215,7 @@ export function FitnessScreen({
               </div>
             )}
 
-            <div className="fitness-seg" style={{ marginBottom: 0 }}>
+            <div className="fitness-seg three" style={{ marginBottom: 0 }}>
               <button
                 type="button"
                 className={`fitness-seg-btn${addMode === 'foods' ? ' active' : ''}`}
@@ -2075,7 +2224,7 @@ export function FitnessScreen({
                   setAddedBanner(null);
                 }}
               >
-                Quick Food List
+                Quick List
               </button>
               <button
                 type="button"
@@ -2085,7 +2234,17 @@ export function FitnessScreen({
                   setAddedBanner(null);
                 }}
               >
-                Custom Food
+                Custom &amp; AI
+              </button>
+              <button
+                type="button"
+                className={`fitness-seg-btn${addMode === 'recent' ? ' active' : ''}`}
+                onClick={() => {
+                  setAddMode('recent');
+                  setAddedBanner(null);
+                }}
+              >
+                Recent{recentFoodsList.length > 0 ? ` (${recentFoodsList.length})` : ''}
               </button>
             </div>
 
@@ -2273,6 +2432,7 @@ export function FitnessScreen({
                         setCustomName(e.target.value);
                         setCustomAutoNote(null);
                         setDetectedItems(null);
+                        setLastAiQuery(null);
                         setAddedBanner(null);
                       }}
                     />
@@ -2529,6 +2689,75 @@ export function FitnessScreen({
                   <button
                     type="button"
                     className="secondary-btn"
+                    onClick={() => setActiveModalMeal(null)}
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {addMode === 'recent' && (
+              <div className="fitness-recent-panel">
+                {recentFoodsList.length > 0 ? (
+                  <>
+                    <input
+                      type="search"
+                      className="fitness-search-input"
+                      placeholder="Search recent custom & AI meals..."
+                      value={recentSearch}
+                      onChange={(e) => setRecentSearch(e.target.value)}
+                    />
+                    <div className="fitness-food-list">
+                      {filteredRecentFoods.map((preset) => (
+                        <div key={preset.id} className="fitness-recent-row">
+                          <div className="fitness-recent-main">
+                            <div className="fitness-food-name">{preset.label}</div>
+                            <div className="fitness-food-unit">
+                              {preset.totalCalories} kcal · {preset.totalProtein}g P
+                              {preset.items.length > 1 &&
+                                ` · ${preset.items.length} items`}
+                            </div>
+                          </div>
+                          <div className="fitness-recent-actions">
+                            <button
+                              type="button"
+                              className="fitness-add-btn"
+                              onClick={() => void handleAddRecentPreset(preset)}
+                            >
+                              + Add
+                            </button>
+                            <button
+                              type="button"
+                              className="fitness-remove-btn"
+                              aria-label={`Delete ${preset.label} from recent`}
+                              onClick={() => void handleRemoveRecentPreset(preset.id)}
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                      {filteredRecentFoods.length === 0 && (
+                        <div className="fitness-food-empty">
+                          No recent matches for &ldquo;{recentSearch}&rdquo;.
+                        </div>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <div className="fitness-food-empty">
+                    Any food or AI meal you add under <strong>Custom &amp; AI</strong> is
+                    saved here automatically so you can log it in 1 tap next time without
+                    calling AI again.
+                  </div>
+                )}
+
+                <div className="fitness-modal-actions">
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    style={{ width: '100%' }}
                     onClick={() => setActiveModalMeal(null)}
                   >
                     Done

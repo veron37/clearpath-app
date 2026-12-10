@@ -10,8 +10,25 @@ export interface FoodLookupResult extends FoodLookupItem {
   items: FoodLookupItem[];
 }
 
-const GEMINI_ENDPOINT =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
+const GEMINI_MODELS: Array<{
+  model: string;
+  generationConfig: Record<string, unknown>;
+}> = [
+  {
+    model: 'gemini-flash-lite-latest',
+    generationConfig: {
+      responseMimeType: 'application/json',
+      temperature: 0.2,
+    },
+  },
+  {
+    model: 'gemini-3.5-flash-lite',
+    generationConfig: {
+      responseMimeType: 'application/json',
+      thinkingConfig: { thinkingLevel: 'MINIMAL' },
+    },
+  },
+];
 
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 
@@ -127,51 +144,81 @@ Return STRICT JSON with this shape:
   ]
 }`;
 
-  const res = await fetch(GEMINI_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
-    },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        temperature: 0.2,
-      },
-    }),
-  });
+  let text: string | undefined;
+  let lastErrMsg = 'Nutrition lookup failed.';
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`Nutrition lookup failed (${res.status}). ${errText.slice(0, 120)}`);
+  for (const candidate of GEMINI_MODELS) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${candidate.model}:generateContent`;
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: candidate.generationConfig,
+        }),
+        signal: AbortSignal.timeout(12_000),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        lastErrMsg = `Nutrition lookup failed (${res.status}). ${errText.slice(0, 120)}`;
+        continue;
+      }
+
+      const payload = (await res.json()) as {
+        candidates?: Array<{
+          content?: { parts?: Array<{ text?: string }> };
+        }>;
+      };
+      const candidateText = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (candidateText) {
+        text = candidateText;
+        break;
+      }
+      lastErrMsg = 'No nutrition estimate returned for that food.';
+    } catch (err) {
+      lastErrMsg =
+        err instanceof Error && err.name === 'TimeoutError'
+          ? 'AI lookup timed out. Please try again.'
+          : err instanceof Error
+            ? err.message
+            : 'Nutrition lookup failed.';
+    }
   }
 
-  const payload = (await res.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
-    }>;
-  };
-
-  const text = payload.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!text) {
-    throw new Error('No nutrition estimate returned for that food.');
+    throw new Error(lastErrMsg);
   }
 
-  let parsed: {
-    items?: Array<Partial<FoodLookupItem>>;
-  } & Partial<FoodLookupItem>;
+  let parsed: unknown;
   try {
     const cleaned = text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
-    parsed = JSON.parse(cleaned) as typeof parsed;
+    parsed = JSON.parse(cleaned);
   } catch {
     throw new Error('Could not parse nutrition estimate.');
   }
 
-  const rawItems =
-    Array.isArray(parsed.items) && parsed.items.length > 0
-      ? parsed.items.slice(0, 8)
-      : [parsed];
+  const rawItems: Array<Partial<FoodLookupItem>> = (() => {
+    if (Array.isArray(parsed)) {
+      const first = parsed[0] as { items?: unknown } | undefined;
+      if (first && typeof first === 'object' && Array.isArray(first.items)) {
+        return (first.items as Array<Partial<FoodLookupItem>>).slice(0, 8);
+      }
+      return (parsed as Array<Partial<FoodLookupItem>>).slice(0, 8);
+    }
+    if (parsed && typeof parsed === 'object') {
+      const obj = parsed as { items?: unknown } & Partial<FoodLookupItem>;
+      if (Array.isArray(obj.items) && obj.items.length > 0) {
+        return (obj.items as Array<Partial<FoodLookupItem>>).slice(0, 8);
+      }
+      return [obj];
+    }
+    return [];
+  })();
 
   const items = rawItems
     .filter((entry) => entry && typeof entry === 'object')

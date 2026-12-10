@@ -13,7 +13,12 @@ export type WorkoutFrequency =
   | 'moderate'
   | 'active'
   | 'athlete';
-export type MealSlot = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snacks';
+export type MealSlot =
+  | 'Breakfast'
+  | 'Lunch'
+  | 'Pre-Post Workout'
+  | 'Dinner'
+  | 'Snacks';
 
 export interface FitnessProfile {
   setupDone: boolean;
@@ -33,6 +38,26 @@ export interface MealLogItem {
   unitLabel: string;
   calories: number;
   protein: number;
+}
+
+export interface SavedFoodPresetItem {
+  name: string;
+  quantity: number;
+  unit: 'serving' | 'g' | 'ml';
+  caloriesPerRef: number;
+  proteinPerRef: number;
+  calories: number;
+  protein: number;
+}
+
+export interface SavedFoodPreset {
+  id: string;
+  query?: string;
+  label: string;
+  totalCalories: number;
+  totalProtein: number;
+  items: SavedFoodPresetItem[];
+  savedAt: string;
 }
 
 export interface WeightLogEntry {
@@ -80,6 +105,7 @@ export interface OnboardingData {
   homeWidgets?: HomeWidgetId[];
   fitness?: FitnessProfile;
   fitnessLogs?: Record<string, MealLogItem[]>; // YYYY-MM-DD -> logged meals
+  recentFoods?: SavedFoodPreset[]; // saved custom & AI-detected foods/combos
   waterLogs?: Record<string, number>; // YYYY-MM-DD -> ml drank
   weightLogs?: WeightLogEntry[];
   healthLogs?: Record<string, HealthDailyEntry>; // YYYY-MM-DD -> Apple Health Shortcut sync

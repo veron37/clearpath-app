@@ -610,17 +610,29 @@ export function buildSuggestedDietPlan(
     ...(goal !== 'loss' ? [{ foodId: 'chicken_breast', quantity: 1 }] : [{ foodId: 'paneer', quantity: 0.75 }]),
   ];
 
-  const snackItems: SuggestedMealItem[] =
+  const workoutMealItems: SuggestedMealItem[] =
     goal === 'gain'
       ? [
           { foodId: 'whey_scoop', quantity: 1 },
           { foodId: 'banana', quantity: 1 },
+        ]
+      : goal === 'loss'
+        ? [{ foodId: 'whey_scoop', quantity: 1 }]
+        : [
+            { foodId: 'whey_scoop', quantity: 1 },
+            { foodId: 'banana', quantity: 0.5 },
+          ];
+
+  const snackItems: SuggestedMealItem[] =
+    goal === 'gain'
+      ? [
           { foodId: 'almonds', quantity: 1 },
+          { foodId: 'apple', quantity: 1 },
         ]
       : goal === 'loss'
         ? [
-            { foodId: 'whey_scoop', quantity: 1 },
             { foodId: 'sprouts', quantity: 1 },
+            { foodId: 'apple', quantity: 1 },
           ]
         : [
             { foodId: 'greek_yogurt', quantity: 1 },
@@ -658,14 +670,14 @@ export function buildSuggestedDietPlan(
       specs: lunchItems,
     },
     {
-      meal: 'Snacks',
+      meal: 'Pre-Post Workout',
       title:
         goal === 'loss'
-          ? 'Light Protein Bridge'
+          ? 'Lean Recovery Shake'
           : goal === 'gain'
-            ? 'Post-Workout Shake & Nuts'
-            : 'Afternoon Protein Boost',
-      specs: snackItems,
+            ? 'Pre / Post Workout Fuel'
+            : 'Workout Shake & Fruit',
+      specs: workoutMealItems,
     },
     {
       meal: 'Dinner',
@@ -676,6 +688,16 @@ export function buildSuggestedDietPlan(
             ? 'Recovery & Muscle Repair'
             : 'Steady Evening Plate',
       specs: dinnerItems,
+    },
+    {
+      meal: 'Snacks',
+      title:
+        goal === 'loss'
+          ? 'Light Crunch Bridge'
+          : goal === 'gain'
+            ? 'Healthy Energy Snack'
+            : 'Afternoon Protein Boost',
+      specs: snackItems,
     },
   ];
 
@@ -694,4 +716,10 @@ export function buildSuggestedDietPlan(
   });
 }
 
-export const MEAL_SLOTS: MealSlot[] = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'];
+export const MEAL_SLOTS: MealSlot[] = [
+  'Breakfast',
+  'Lunch',
+  'Pre-Post Workout',
+  'Dinner',
+  'Snacks',
+];

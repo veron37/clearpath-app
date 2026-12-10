@@ -31,6 +31,7 @@ import type {
   MissionState,
   MoodOption,
   OnboardingData,
+  SavedFoodPreset,
   ThemeMode,
 } from './types/onboarding';
 import {
@@ -183,6 +184,20 @@ function mergeOnboardingWithLocal(
     homeWidgets: cloud.homeWidgets ?? local.homeWidgets,
     fitness: cloud.fitness ?? local.fitness,
     fitnessLogs: mergedFitnessLogs,
+    recentFoods: (() => {
+      if (!cloud.recentFoods && !local.recentFoods) return undefined;
+      const map = new Map<string, SavedFoodPreset>();
+      for (const item of [...(local.recentFoods ?? []), ...(cloud.recentFoods ?? [])]) {
+        const key = (item.query || item.label).trim().toLowerCase();
+        const prev = map.get(key);
+        if (!prev || (item.savedAt ?? '') >= (prev.savedAt ?? '')) {
+          map.set(key, item);
+        }
+      }
+      return Array.from(map.values())
+        .sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
+        .slice(0, 30);
+    })(),
     waterLogs: mergedWaterLogs,
     weightLogs: mergedWeightLogs,
     healthLogs: mergedHealthLogs,
@@ -726,6 +741,7 @@ export function App() {
           'homeWidgets',
           'fitness',
           'fitnessLogs',
+          'recentFoods',
           'waterLogs',
           'weightLogs',
           'healthLogs',

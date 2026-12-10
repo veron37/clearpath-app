@@ -13,6 +13,7 @@ import type {
   MoodOption,
   NoteItem,
   OnboardingData,
+  SavedFoodPreset,
   ThemeMode,
   UrgeResistedEntry,
   WeightLogEntry,
@@ -187,6 +188,8 @@ export async function fetchUserBundle(
     ?.clearpath_daily_checklist_logs as Record<string, string[]> | undefined;
   const metaUrgeLogs = userAuthRes.data.user?.user_metadata
     ?.clearpath_urge_logs as Record<string, UrgeResistedEntry[]> | undefined;
+  const metaRecentFoods = userAuthRes.data.user?.user_metadata
+    ?.clearpath_recent_foods as SavedFoodPreset[] | undefined;
   const metaTheme = userAuthRes.data.user?.user_metadata?.clearpath_theme as
     | ThemeMode
     | undefined;
@@ -222,6 +225,9 @@ export async function fetchUserBundle(
     metaUrgeLogs && typeof metaUrgeLogs === 'object'
       ? metaUrgeLogs
       : undefined;
+  const resolvedRecentFoods = Array.isArray(metaRecentFoods)
+    ? metaRecentFoods
+    : undefined;
   const resolvedTheme =
     metaTheme === 'light' || metaTheme === 'dark'
       ? metaTheme
@@ -250,6 +256,7 @@ export async function fetchUserBundle(
         homeWidgets: resolvedHomeWidgets,
         fitness: resolvedFitness,
         fitnessLogs: resolvedFitnessLogs,
+        recentFoods: resolvedRecentFoods,
         waterLogs: resolvedWaterLogs,
         weightLogs: resolvedWeightLogs,
         healthLogs: resolvedHealthLogs,
@@ -267,6 +274,7 @@ export async function fetchUserBundle(
         homeWidgets: resolvedHomeWidgets,
         fitness: resolvedFitness,
         fitnessLogs: resolvedFitnessLogs,
+        recentFoods: resolvedRecentFoods,
         waterLogs: resolvedWaterLogs,
         weightLogs: resolvedWeightLogs,
         healthLogs: resolvedHealthLogs,
@@ -343,6 +351,9 @@ function buildMetadataPatch(data: Partial<OnboardingData>): Record<string, unkno
       .sort(([a], [b]) => b.localeCompare(a))
       .slice(0, 14);
     metaPatch.clearpath_urge_logs = Object.fromEntries(recentUrgeLogs);
+  }
+  if (data.recentFoods !== undefined) {
+    metaPatch.clearpath_recent_foods = data.recentFoods.slice(0, 25);
   }
   return metaPatch;
 }
