@@ -8615,6 +8615,12 @@ body {
   gap: 10px;
 }
 
+.bodycomp-drawer-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .bodycomp-drawer-head {
   display: flex;
   flex-direction: column;

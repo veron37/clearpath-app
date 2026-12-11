@@ -119,9 +119,9 @@ export function BodyCompositionCard({
     };
   }, [weightHistory, data.weightKg]);
 
-  // UI toggles
-  const [isEditingGoals, setIsEditingGoals] = useState(false);
-  const [isLoggingEntry, setIsLoggingEntry] = useState(false);
+  // Unified drawer toggle & active drawer tab ('checkin' | 'goals')
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<'checkin' | 'goals'>('checkin');
 
   // Editable goals state
   const [goalStartWeight, setGoalStartWeight] = useState(
@@ -141,7 +141,7 @@ export function BodyCompositionCard({
   const [savingGoals, setSavingGoals] = useState(false);
 
   useEffect(() => {
-    if (!isEditingGoals) {
+    if (!drawerOpen || drawerTab !== 'goals') {
       setGoalStartWeight(String(goals.startWeightKg));
       setGoalTargetWeight(String(goals.targetWeightKg));
       setGoalInitBf(String(goals.initialBodyFatPct));
@@ -149,7 +149,7 @@ export function BodyCompositionCard({
       setGoalTargetBfMax(String(goals.targetBodyFatMax));
       setGoalError(null);
     }
-  }, [isEditingGoals, goals]);
+  }, [drawerOpen, drawerTab, goals]);
 
   // Check-in entry form state
   const [entryMode, setEntryMode] = useState<BodyFatSource>('navy');
@@ -188,9 +188,9 @@ export function BodyCompositionCard({
     setTapeUnit(nextUnit);
   };
 
-  // Seed form inputs when opening or changing date
+  // Seed form inputs when opening drawer or changing date
   useEffect(() => {
-    if (!isLoggingEntry) return;
+    if (!drawerOpen) return;
     const existingForDate = sortedLogs.find((e) => e.date === selectedDateKey);
     const latestWithMeasurements =
       [...sortedLogs].reverse().find((e) => e.waistCm || e.neckCm) ?? null;
@@ -215,7 +215,7 @@ export function BodyCompositionCard({
     }
     setEntryError(null);
   }, [
-    isLoggingEntry,
+    drawerOpen,
     selectedDateKey,
     sortedLogs,
     activeEntry,
@@ -307,7 +307,7 @@ export function BodyCompositionCard({
       },
     });
     setSavingGoals(false);
-    setIsEditingGoals(false);
+    setDrawerOpen(false);
   };
 
   const handleResetDefaultGoals = async () => {
@@ -316,7 +316,7 @@ export function BodyCompositionCard({
       bodyCompositionGoals: { ...DEFAULT_BODY_COMP_GOALS },
     });
     setSavingGoals(false);
-    setIsEditingGoals(false);
+    setDrawerOpen(false);
   };
 
   const handleSaveEntry = async (e: React.FormEvent) => {
@@ -382,7 +382,7 @@ export function BodyCompositionCard({
     setSavingEntry(true);
     await onSaveProfile({ bodyCompositionLogs: updatedLogs });
     setSavingEntry(false);
-    setIsLoggingEntry(false);
+    setDrawerOpen(false);
   };
 
   const handleDeleteEntry = async (dateKey: string) => {
@@ -501,280 +501,294 @@ export function BodyCompositionCard({
         <div className="bodycomp-header-actions">
           <button
             type="button"
-            className="bodycomp-btn-ghost"
-            onClick={() => {
-              setIsEditingGoals((v) => !v);
-              setIsLoggingEntry(false);
-            }}
-          >
-            {isEditingGoals ? 'Close' : 'Edit Goals'}
-          </button>
-          <button
-            type="button"
             className="bodycomp-btn-primary"
             onClick={() => {
-              setIsLoggingEntry((v) => !v);
-              setIsEditingGoals(false);
+              setDrawerOpen((v) => {
+                if (!v) setDrawerTab('checkin');
+                return !v;
+              });
             }}
           >
-            {isLoggingEntry
-              ? 'Cancel'
+            {drawerOpen
+              ? 'Close'
               : existingSelectedEntry
-              ? 'Update Check-in'
-              : '+ Log Check-in'}
+              ? 'Edit'
+              : '+ Log / Edit'}
           </button>
         </div>
       </div>
 
-      {/* Inline Editable Goals Form */}
-      {isEditingGoals && (
-        <form className="bodycomp-drawer" onSubmit={handleSaveGoals}>
-          <div className="bodycomp-drawer-title">Edit Body Composition Goals</div>
-          <div className="bodycomp-form-grid">
-            <label className="bodycomp-field">
-              <span>Start weight (kg)</span>
-              <input
-                type="number"
-                step="0.1"
-                value={goalStartWeight}
-                onChange={(e) => setGoalStartWeight(e.target.value)}
-                required
-              />
-            </label>
-            <label className="bodycomp-field">
-              <span>Target weight (kg)</span>
-              <input
-                type="number"
-                step="0.1"
-                value={goalTargetWeight}
-                onChange={(e) => setGoalTargetWeight(e.target.value)}
-                required
-              />
-            </label>
-            <label className="bodycomp-field">
-              <span>Initial est. BF (%)</span>
-              <input
-                type="number"
-                step="0.1"
-                value={goalInitBf}
-                onChange={(e) => setGoalInitBf(e.target.value)}
-                required
-              />
-            </label>
-            <label className="bodycomp-field">
-              <span>Target BF min (%)</span>
-              <input
-                type="number"
-                step="0.5"
-                value={goalTargetBfMin}
-                onChange={(e) => setGoalTargetBfMin(e.target.value)}
-                required
-              />
-            </label>
-            <label className="bodycomp-field">
-              <span>Target BF max (%)</span>
-              <input
-                type="number"
-                step="0.5"
-                value={goalTargetBfMax}
-                onChange={(e) => setGoalTargetBfMax(e.target.value)}
-                required
-              />
-            </label>
-          </div>
-          {goalError && <p className="bodycomp-error">{goalError}</p>}
-          <div className="bodycomp-drawer-footer">
+      {/* Unified Edit / Log Drawer (Check-in | Goals) */}
+      {drawerOpen && (
+        <div className="bodycomp-drawer">
+          <div className="bodycomp-mode-tabs" role="tablist" aria-label="Body composition edit section">
             <button
               type="button"
-              className="bodycomp-btn-ghost"
-              onClick={handleResetDefaultGoals}
-              disabled={savingGoals}
+              role="tab"
+              aria-selected={drawerTab === 'checkin'}
+              className={`bodycomp-mode-tab ${
+                drawerTab === 'checkin' ? 'active' : ''
+              }`}
+              onClick={() => setDrawerTab('checkin')}
             >
-              Reset (95→80 kg · 15–18%)
+              {isViewingToday ? 'Check-in' : `Check-in (${selectedShortDate})`}
             </button>
             <button
-              type="submit"
-              className="bodycomp-btn-primary"
-              disabled={savingGoals}
+              type="button"
+              role="tab"
+              aria-selected={drawerTab === 'goals'}
+              className={`bodycomp-mode-tab ${
+                drawerTab === 'goals' ? 'active' : ''
+              }`}
+              onClick={() => setDrawerTab('goals')}
             >
-              {savingGoals ? 'Saving...' : 'Save Goals'}
+              Goals
             </button>
           </div>
-        </form>
-      )}
 
-      {/* Inline Check-in Logger (US Navy Estimate vs Manual Measured + Waist) */}
-      {isLoggingEntry && (
-        <form className="bodycomp-drawer" onSubmit={handleSaveEntry}>
-          <div className="bodycomp-drawer-head">
-            <span className="bodycomp-drawer-title">
-              Check-in for {isViewingToday ? 'Today' : selectedShortDate}
-            </span>
-            <div className="bodycomp-mode-tabs" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={entryMode === 'navy'}
-                className={`bodycomp-mode-tab ${
-                  entryMode === 'navy' ? 'active' : ''
-                }`}
-                onClick={() => setEntryMode('navy')}
-              >
-                US Navy Estimate
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={entryMode === 'manual'}
-                className={`bodycomp-mode-tab ${
-                  entryMode === 'manual' ? 'active' : ''
-                }`}
-                onClick={() => setEntryMode('manual')}
-              >
-                Manual % (Measured)
-              </button>
-            </div>
-            <div className="bodycomp-unit-bar">
-              <span>Tape unit (waist / neck{isFemale ? ' / hip' : ''}):</span>
-              <div className="bodycomp-unit-pills" role="group" aria-label="Tape measurement unit">
-                <button
-                  type="button"
-                  className={`bodycomp-unit-pill${tapeUnit === 'in' ? ' active' : ''}`}
-                  onClick={() => handleChangeTapeUnit('in')}
-                >
-                  Inches (in)
-                </button>
-                <button
-                  type="button"
-                  className={`bodycomp-unit-pill${tapeUnit === 'cm' ? ' active' : ''}`}
-                  onClick={() => handleChangeTapeUnit('cm')}
-                >
-                  cm
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {entryMode === 'navy' ? (
-            <>
+          {drawerTab === 'goals' ? (
+            <form className="bodycomp-drawer-inner" onSubmit={handleSaveGoals}>
               <div className="bodycomp-form-grid">
                 <label className="bodycomp-field">
-                  <span>Height (cm)</span>
+                  <span>Start weight (kg)</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={goalStartWeight}
+                    onChange={(e) => setGoalStartWeight(e.target.value)}
+                    required
+                  />
+                </label>
+                <label className="bodycomp-field">
+                  <span>Target weight (kg)</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={goalTargetWeight}
+                    onChange={(e) => setGoalTargetWeight(e.target.value)}
+                    required
+                  />
+                </label>
+                <label className="bodycomp-field">
+                  <span>Initial est. BF (%)</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={goalInitBf}
+                    onChange={(e) => setGoalInitBf(e.target.value)}
+                    required
+                  />
+                </label>
+                <label className="bodycomp-field">
+                  <span>Target BF min (%)</span>
                   <input
                     type="number"
                     step="0.5"
-                    placeholder="175"
-                    value={heightInput}
-                    onChange={(e) => setHeightInput(e.target.value)}
+                    value={goalTargetBfMin}
+                    onChange={(e) => setGoalTargetBfMin(e.target.value)}
                     required
                   />
                 </label>
                 <label className="bodycomp-field">
-                  <span>Waist ({tapeUnit})</span>
+                  <span>Target BF max (%)</span>
                   <input
                     type="number"
-                    step="0.1"
-                    placeholder={tapeUnit === 'in' ? 'e.g. 41' : 'e.g. 104'}
-                    value={waistInput}
-                    onChange={(e) => setWaistInput(e.target.value)}
+                    step="0.5"
+                    value={goalTargetBfMax}
+                    onChange={(e) => setGoalTargetBfMax(e.target.value)}
                     required
                   />
                 </label>
-                <label className="bodycomp-field">
-                  <span>Neck ({tapeUnit})</span>
-                  <input
-                    type="number"
-                    step="0.1"
-                    placeholder={tapeUnit === 'in' ? 'e.g. 16' : 'e.g. 40.5'}
-                    value={neckInput}
-                    onChange={(e) => setNeckInput(e.target.value)}
-                    required
-                  />
-                </label>
-                {isFemale && (
+              </div>
+              {goalError && <p className="bodycomp-error">{goalError}</p>}
+              <div className="bodycomp-drawer-footer">
+                <button
+                  type="button"
+                  className="bodycomp-btn-ghost"
+                  onClick={handleResetDefaultGoals}
+                  disabled={savingGoals}
+                >
+                  Reset (95→80 kg · 15–18%)
+                </button>
+                <button
+                  type="submit"
+                  className="bodycomp-btn-primary"
+                  disabled={savingGoals}
+                >
+                  {savingGoals ? 'Saving...' : 'Save Goals'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form className="bodycomp-drawer-inner" onSubmit={handleSaveEntry}>
+              <div className="bodycomp-drawer-head">
+                <div className="bodycomp-mode-tabs" role="tablist">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={entryMode === 'navy'}
+                    className={`bodycomp-mode-tab ${
+                      entryMode === 'navy' ? 'active' : ''
+                    }`}
+                    onClick={() => setEntryMode('navy')}
+                  >
+                    US Navy Estimate
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={entryMode === 'manual'}
+                    className={`bodycomp-mode-tab ${
+                      entryMode === 'manual' ? 'active' : ''
+                    }`}
+                    onClick={() => setEntryMode('manual')}
+                  >
+                    Manual % (Measured)
+                  </button>
+                </div>
+                <div className="bodycomp-unit-bar">
+                  <span>Tape unit (waist / neck{isFemale ? ' / hip' : ''}):</span>
+                  <div className="bodycomp-unit-pills" role="group" aria-label="Tape measurement unit">
+                    <button
+                      type="button"
+                      className={`bodycomp-unit-pill${tapeUnit === 'in' ? ' active' : ''}`}
+                      onClick={() => handleChangeTapeUnit('in')}
+                    >
+                      Inches (in)
+                    </button>
+                    <button
+                      type="button"
+                      className={`bodycomp-unit-pill${tapeUnit === 'cm' ? ' active' : ''}`}
+                      onClick={() => handleChangeTapeUnit('cm')}
+                    >
+                      cm
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {entryMode === 'navy' ? (
+                <>
+                  <div className="bodycomp-form-grid">
+                    <label className="bodycomp-field">
+                      <span>Height (cm)</span>
+                      <input
+                        type="number"
+                        step="0.5"
+                        placeholder="175"
+                        value={heightInput}
+                        onChange={(e) => setHeightInput(e.target.value)}
+                        required
+                      />
+                    </label>
+                    <label className="bodycomp-field">
+                      <span>Waist ({tapeUnit})</span>
+                      <input
+                        type="number"
+                        step="0.1"
+                        placeholder={tapeUnit === 'in' ? 'e.g. 41' : 'e.g. 104'}
+                        value={waistInput}
+                        onChange={(e) => setWaistInput(e.target.value)}
+                        required
+                      />
+                    </label>
+                    <label className="bodycomp-field">
+                      <span>Neck ({tapeUnit})</span>
+                      <input
+                        type="number"
+                        step="0.1"
+                        placeholder={tapeUnit === 'in' ? 'e.g. 16' : 'e.g. 40.5'}
+                        value={neckInput}
+                        onChange={(e) => setNeckInput(e.target.value)}
+                        required
+                      />
+                    </label>
+                    {isFemale && (
+                      <label className="bodycomp-field">
+                        <span>Hip ({tapeUnit})</span>
+                        <input
+                          type="number"
+                          step="0.1"
+                          placeholder={tapeUnit === 'in' ? 'e.g. 40' : 'e.g. 102'}
+                          value={hipInput}
+                          onChange={(e) => setHipInput(e.target.value)}
+                          required
+                        />
+                      </label>
+                    )}
+                  </div>
+                  <div className="bodycomp-navy-preview">
+                    <div>
+                      <span className="bodycomp-navy-preview-label">
+                        US Navy Calculation
+                      </span>
+                      <span className="bodycomp-badge navy">Est. (US Navy)</span>
+                    </div>
+                    <strong className="bodycomp-navy-preview-val">
+                      {liveNavyEstimate !== null
+                        ? `${liveNavyEstimate}%`
+                        : hasAllNavyInputs
+                        ? `Check ${tapeUnit}/cm unit`
+                        : 'Enter measurements'}
+                    </strong>
+                  </div>
+                </>
+              ) : (
+                <div className="bodycomp-form-grid">
                   <label className="bodycomp-field">
-                    <span>Hip ({tapeUnit})</span>
+                    <span>Body fat (%)</span>
                     <input
                       type="number"
                       step="0.1"
-                      placeholder={tapeUnit === 'in' ? 'e.g. 40' : 'e.g. 102'}
-                      value={hipInput}
-                      onChange={(e) => setHipInput(e.target.value)}
+                      placeholder="e.g. 24.5"
+                      value={manualBfInput}
+                      onChange={(e) => setManualBfInput(e.target.value)}
                       required
                     />
                   </label>
-                )}
-              </div>
-              <div className="bodycomp-navy-preview">
-                <div>
-                  <span className="bodycomp-navy-preview-label">
-                    US Navy Calculation
-                  </span>
-                  <span className="bodycomp-badge navy">Est. (US Navy)</span>
+                  <label className="bodycomp-field">
+                    <span>Waist ({tapeUnit}, optional)</span>
+                    <input
+                      type="number"
+                      step="0.1"
+                      placeholder={tapeUnit === 'in' ? 'e.g. 40' : 'e.g. 101'}
+                      value={waistInput}
+                      onChange={(e) => setWaistInput(e.target.value)}
+                    />
+                  </label>
+                  <label className="bodycomp-field">
+                    <span>Neck ({tapeUnit}, optional)</span>
+                    <input
+                      type="number"
+                      step="0.1"
+                      placeholder={tapeUnit === 'in' ? 'e.g. 15.5' : 'e.g. 39'}
+                      value={neckInput}
+                      onChange={(e) => setNeckInput(e.target.value)}
+                    />
+                  </label>
                 </div>
-                <strong className="bodycomp-navy-preview-val">
-                  {liveNavyEstimate !== null
-                    ? `${liveNavyEstimate}%`
-                    : hasAllNavyInputs
-                    ? `Check ${tapeUnit}/cm unit`
-                    : 'Enter measurements'}
-                </strong>
+              )}
+
+              <p className="bodycomp-mode-hint">
+                {entryMode === 'navy'
+                  ? 'Saved as Estimated (US Navy) using circumference tape measurements.'
+                  : 'Saved as Measured (direct DEXA, caliper, or smart scale reading).'}
+              </p>
+
+              {entryError && <p className="bodycomp-error">{entryError}</p>}
+
+              <div className="bodycomp-drawer-footer">
+                <button
+                  type="submit"
+                  className="bodycomp-btn-primary"
+                  disabled={savingEntry}
+                >
+                  {savingEntry ? 'Saving...' : 'Save Check-in'}
+                </button>
               </div>
-            </>
-          ) : (
-            <div className="bodycomp-form-grid">
-              <label className="bodycomp-field">
-                <span>Body fat (%)</span>
-                <input
-                  type="number"
-                  step="0.1"
-                  placeholder="e.g. 24.5"
-                  value={manualBfInput}
-                  onChange={(e) => setManualBfInput(e.target.value)}
-                  required
-                />
-              </label>
-              <label className="bodycomp-field">
-                <span>Waist ({tapeUnit}, optional)</span>
-                <input
-                  type="number"
-                  step="0.1"
-                  placeholder={tapeUnit === 'in' ? 'e.g. 40' : 'e.g. 101'}
-                  value={waistInput}
-                  onChange={(e) => setWaistInput(e.target.value)}
-                />
-              </label>
-              <label className="bodycomp-field">
-                <span>Neck ({tapeUnit}, optional)</span>
-                <input
-                  type="number"
-                  step="0.1"
-                  placeholder={tapeUnit === 'in' ? 'e.g. 15.5' : 'e.g. 39'}
-                  value={neckInput}
-                  onChange={(e) => setNeckInput(e.target.value)}
-                />
-              </label>
-            </div>
+            </form>
           )}
-
-          <p className="bodycomp-mode-hint">
-            {entryMode === 'navy'
-              ? 'Saved as Estimated (US Navy) using circumference tape measurements.'
-              : 'Saved as Measured (direct DEXA, caliper, or smart scale reading).'}
-          </p>
-
-          {entryError && <p className="bodycomp-error">{entryError}</p>}
-
-          <div className="bodycomp-drawer-footer">
-            <button
-              type="submit"
-              className="bodycomp-btn-primary"
-              disabled={savingEntry}
-            >
-              {savingEntry ? 'Saving...' : 'Save Check-in'}
-            </button>
-          </div>
-        </form>
+        </div>
       )}
 
       {/* 4 Key Metrics Grid */}
