@@ -25,6 +25,7 @@ import {
   supabase,
 } from './lib/supabase';
 import type {
+  BodyCompositionEntry,
   DayStatus,
   GoalOption,
   HealthDailyEntry,
@@ -200,6 +201,21 @@ function mergeOnboardingWithLocal(
     })(),
     waterLogs: mergedWaterLogs,
     weightLogs: mergedWeightLogs,
+    bodyCompositionGoals: cloud.bodyCompositionGoals ?? local.bodyCompositionGoals,
+    bodyCompositionLogs: (() => {
+      if (!cloud.bodyCompositionLogs && !local.bodyCompositionLogs) return undefined;
+      const map = new Map<string, BodyCompositionEntry>();
+      for (const entry of [
+        ...(local.bodyCompositionLogs ?? []),
+        ...(cloud.bodyCompositionLogs ?? []),
+      ]) {
+        const prev = map.get(entry.date);
+        if (!prev || (entry.updatedAt ?? '') >= (prev.updatedAt ?? '')) {
+          map.set(entry.date, entry);
+        }
+      }
+      return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
+    })(),
     healthLogs: mergedHealthLogs,
     dailyChecklist: cloud.dailyChecklist ?? local.dailyChecklist,
     dailyChecklistLogs: mergedChecklistLogs,
@@ -744,6 +760,8 @@ export function App() {
           'recentFoods',
           'waterLogs',
           'weightLogs',
+          'bodyCompositionGoals',
+          'bodyCompositionLogs',
           'healthLogs',
           'dailyChecklist',
           'dailyChecklistLogs',

@@ -1,5 +1,7 @@
 import { supabase } from '../lib/supabase';
 import type {
+  BodyCompositionEntry,
+  BodyCompositionGoals,
   ChecklistItem,
   DayEntry,
   DayStatus,
@@ -190,6 +192,10 @@ export async function fetchUserBundle(
     ?.clearpath_urge_logs as Record<string, UrgeResistedEntry[]> | undefined;
   const metaRecentFoods = userAuthRes.data.user?.user_metadata
     ?.clearpath_recent_foods as SavedFoodPreset[] | undefined;
+  const metaBodyCompGoals = userAuthRes.data.user?.user_metadata
+    ?.clearpath_body_comp_goals as BodyCompositionGoals | undefined;
+  const metaBodyCompLogs = userAuthRes.data.user?.user_metadata
+    ?.clearpath_body_comp_logs as BodyCompositionEntry[] | undefined;
   const metaTheme = userAuthRes.data.user?.user_metadata?.clearpath_theme as
     | ThemeMode
     | undefined;
@@ -228,6 +234,13 @@ export async function fetchUserBundle(
   const resolvedRecentFoods = Array.isArray(metaRecentFoods)
     ? metaRecentFoods
     : undefined;
+  const resolvedBodyCompGoals =
+    metaBodyCompGoals && typeof metaBodyCompGoals === 'object'
+      ? metaBodyCompGoals
+      : undefined;
+  const resolvedBodyCompLogs = Array.isArray(metaBodyCompLogs)
+    ? metaBodyCompLogs
+    : undefined;
   const resolvedTheme =
     metaTheme === 'light' || metaTheme === 'dark'
       ? metaTheme
@@ -259,6 +272,8 @@ export async function fetchUserBundle(
         recentFoods: resolvedRecentFoods,
         waterLogs: resolvedWaterLogs,
         weightLogs: resolvedWeightLogs,
+        bodyCompositionGoals: resolvedBodyCompGoals,
+        bodyCompositionLogs: resolvedBodyCompLogs,
         healthLogs: resolvedHealthLogs,
         dailyChecklist: resolvedChecklist,
         dailyChecklistLogs: resolvedChecklistLogs,
@@ -277,6 +292,8 @@ export async function fetchUserBundle(
         recentFoods: resolvedRecentFoods,
         waterLogs: resolvedWaterLogs,
         weightLogs: resolvedWeightLogs,
+        bodyCompositionGoals: resolvedBodyCompGoals,
+        bodyCompositionLogs: resolvedBodyCompLogs,
         healthLogs: resolvedHealthLogs,
         dailyChecklist: resolvedChecklist,
         dailyChecklistLogs: resolvedChecklistLogs,
@@ -354,6 +371,14 @@ function buildMetadataPatch(data: Partial<OnboardingData>): Record<string, unkno
   }
   if (data.recentFoods !== undefined) {
     metaPatch.clearpath_recent_foods = data.recentFoods.slice(0, 25);
+  }
+  if (data.bodyCompositionGoals !== undefined) {
+    metaPatch.clearpath_body_comp_goals = data.bodyCompositionGoals;
+  }
+  if (data.bodyCompositionLogs !== undefined) {
+    metaPatch.clearpath_body_comp_logs = [...data.bodyCompositionLogs]
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .slice(0, 60);
   }
   return metaPatch;
 }

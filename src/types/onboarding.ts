@@ -65,6 +65,27 @@ export interface WeightLogEntry {
   weightKg: number;
 }
 
+export type BodyFatSource = 'manual' | 'navy';
+
+export interface BodyCompositionGoals {
+  startWeightKg: number;
+  targetWeightKg: number;
+  initialBodyFatPct: number;
+  targetBodyFatMin: number;
+  targetBodyFatMax: number;
+}
+
+export interface BodyCompositionEntry {
+  date: string; // YYYY-MM-DD
+  bodyFatPct: number;
+  source: BodyFatSource;
+  waistCm?: number;
+  neckCm?: number;
+  hipCm?: number;
+  heightCmUsed?: number;
+  updatedAt: string; // ISO string for merge conflict resolution
+}
+
 export interface HealthDailyEntry {
   steps?: number;
   activeCalories?: number;
@@ -108,6 +129,8 @@ export interface OnboardingData {
   recentFoods?: SavedFoodPreset[]; // saved custom & AI-detected foods/combos
   waterLogs?: Record<string, number>; // YYYY-MM-DD -> ml drank
   weightLogs?: WeightLogEntry[];
+  bodyCompositionGoals?: BodyCompositionGoals;
+  bodyCompositionLogs?: BodyCompositionEntry[];
   healthLogs?: Record<string, HealthDailyEntry>; // YYYY-MM-DD -> Apple Health Shortcut sync
   dailyChecklist?: ChecklistItem[];
   dailyChecklistLogs?: Record<string, string[]>; // YYYY-MM-DD -> completed ChecklistItem IDs

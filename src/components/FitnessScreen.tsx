@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import { BodyCompositionCard } from './BodyCompositionCard';
 import {
   COMMON_FOODS,
   FITNESS_GOAL_OPTIONS,
   MEAL_SLOTS,
   WORKOUT_FREQUENCY_OPTIONS,
-  buildSuggestedDietPlan,
   calculateNutritionTargets,
   computeFoodMacros,
   getFoodDefaultAmount,
@@ -37,7 +37,7 @@ interface FitnessScreenProps {
   onDismissHealthBanner?: () => void;
 }
 
-type HubTab = 'tracker' | 'diet';
+type HubTab = 'tracker' | 'goals';
 type AddMode = 'foods' | 'custom';
 
 interface DetectedFoodDraft {
@@ -176,7 +176,7 @@ export function FitnessScreen({
 
   // Add Meal Modal state
   const [activeModalMeal, setActiveModalMeal] = useState<MealSlot | null>(null);
-  const [addMode, setAddMode] = useState<AddMode>('foods');
+  const [addMode, setAddMode] = useState<AddMode>('custom');
   const [foodSearch, setFoodSearch] = useState('');
   const [foodCategory, setFoodCategory] = useState<'All' | FoodCategory>('All');
   const [selectedFood, setSelectedFood] = useState<FoodItemSpec | null>(
@@ -411,11 +411,6 @@ export function FitnessScreen({
     setEditTargetsOpen(false);
   };
 
-  const suggestedMeals = useMemo(
-    () => buildSuggestedDietPlan(activeGoal, targets.targetCalories),
-    [activeGoal, targets.targetCalories]
-  );
-
   const selectedLogs = useMemo(
     () => data.fitnessLogs?.[selectedDateKey] ?? [],
     [data.fitnessLogs, selectedDateKey]
@@ -514,7 +509,7 @@ export function FitnessScreen({
 
   const openMealModal = (meal: MealSlot) => {
     setActiveModalMeal(meal);
-    setAddMode('foods');
+    setAddMode('custom');
     setFoodSearch('');
     setFoodCategory('All');
     setSelectedFood(COMMON_FOODS[0]);
@@ -958,6 +953,21 @@ export function FitnessScreen({
     await persistSelectedLogs([...selectedLogs, ...cloned]);
   };
 
+  const handleCopyAllYesterdayMeals = async () => {
+    const yesterdayKey = addDaysToKey(selectedDateKey, -1);
+    const prevItems = data.fitnessLogs?.[yesterdayKey] ?? [];
+    if (prevItems.length === 0) return;
+    const populatedSlots = new Set(selectedLogs.map((item) => item.meal));
+    const cloned: MealLogItem[] = prevItems
+      .filter((item) => !populatedSlots.has(item.meal))
+      .map((item) => ({
+        ...item,
+        id: makeMealId(),
+      }));
+    if (cloned.length === 0) return;
+    await persistSelectedLogs([...selectedLogs, ...cloned]);
+  };
+
   const handleAdjustWater = async (deltaMl: number) => {
     const currentLogs = { ...(data.waterLogs ?? {}) };
     const currentVal = currentLogs[selectedDateKey] ?? 0;
@@ -996,18 +1006,6 @@ export function FitnessScreen({
 
     await onSaveProfile(patch);
     setWeightSavedBanner(true);
-  };
-
-  const handleLogSuggestedMeal = async (meal: MealSlot) => {
-    const plan = suggestedMeals.find((m) => m.meal === meal);
-    if (!plan) return;
-    const additions: MealLogItem[] = plan.items.map((item) => ({
-      id: makeMealId(),
-      meal,
-      ...item,
-    }));
-    await persistSelectedLogs([...selectedLogs, ...additions]);
-    setHubTab('tracker');
   };
 
   // Loading / Calculating Screen after submitting setup questions
@@ -2034,7 +2032,7 @@ export function FitnessScreen({
         </div>
       )}
 
-      {/* Sub-navigation between Selected Day's Meal Tracker and Suggested Diet */}
+      {/* Sub-navigation between Selected Day's Meal Tracker and Body Goals */}
       <div className="fitness-seg" role="tablist" aria-label="Fitness view">
         <button
           type="button"
@@ -2048,16 +2046,50 @@ export function FitnessScreen({
         <button
           type="button"
           role="tab"
-          aria-selected={hubTab === 'diet'}
-          className={`fitness-seg-btn${hubTab === 'diet' ? ' active' : ''}`}
-          onClick={() => setHubTab('diet')}
+          aria-selected={hubTab === 'goals'}
+          className={`fitness-seg-btn${hubTab === 'goals' ? ' active' : ''}`}
+          onClick={() => setHubTab('goals')}
         >
-          Suggested Diet
+          Body Goals
         </button>
       </div>
 
       {hubTab === 'tracker' ? (
         <div className="fitness-meals-stack">
+          {(() => {
+            const populatedSlots = new Set(selectedLogs.map((i) => i.meal));
+            const copyableItems = yesterdayLogs.filter(
+              (i) => !populatedSlots.has(i.meal)
+            );
+            if (copyableItems.length === 0) return null;
+            const copyableCalories = copyableItems.reduce(
+              (sum, i) => sum + i.calories,
+              0
+            );
+            const copyableSlotsCount = new Set(
+              copyableItems.map((i) => i.meal)
+            ).size;
+            return (
+              <div className="fitness-copy-all-bar">
+                <div className="fitness-copy-all-info">
+                  <strong>Yesterday&apos;s meals available</strong>
+                  <span>
+                    {copyableSlotsCount}{' '}
+                    {copyableSlotsCount === 1 ? 'meal slot' : 'meal slots'} ·{' '}
+                    {copyableCalories.toLocaleString()} kcal
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="fitness-copy-all-btn"
+                  onClick={() => void handleCopyAllYesterdayMeals()}
+                >
+                  Copy Yesterday
+                </button>
+              </div>
+            );
+          })()}
+
           {MEAL_SLOTS.map((slot) => {
             const slotItems = selectedLogs.filter((item) => item.meal === slot);
             const yesterdaySlotItems = yesterdayLogs.filter(
@@ -2143,38 +2175,15 @@ export function FitnessScreen({
           })}
         </div>
       ) : (
-        <div className="fitness-meals-stack">
-          <p className="fitness-diet-intro">
-            Sample daily plan tailored for <strong>{goalMeta.label}</strong> (~
-            {targets.targetCalories.toLocaleString()} kcal,{' '}
-            {targets.proteinGrams}g protein target). Tap{' '}
-            <strong>+ Log Meal</strong> to add a meal directly to today&apos;s
-            tracker, or customize with your own foods.
-          </p>
-
-          {suggestedMeals.map((plan) => (
-            <div key={plan.meal} className="fitness-meal-card">
-              <div className="fitness-meal-head">
-                <div>
-                  <div className="fitness-meal-title">
-                    {plan.meal} · {plan.title}
-                  </div>
-                  <div className="fitness-meal-meta">
-                    {plan.totalCalories} kcal · {plan.totalProtein}g protein
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="fitness-add-btn"
-                  onClick={() => handleLogSuggestedMeal(plan.meal)}
-                >
-                  + Log Meal
-                </button>
-              </div>
-              <div className="fitness-diet-summary">{plan.summary}</div>
-            </div>
-          ))}
-        </div>
+        <BodyCompositionCard
+          data={data}
+          selectedDateKey={selectedDateKey}
+          selectedShortDate={selectedShortDate}
+          isViewingToday={isViewingToday}
+          currentWeightKg={displayWeightForDate}
+          weightHistory={weightHistory}
+          onSaveProfile={onSaveProfile}
+        />
       )}
 
       {/* Add Food Modal */}

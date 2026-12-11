@@ -1,4 +1,5 @@
 import type {
+  BodyCompositionGoals,
   FitnessGoal,
   GenderOption,
   MealLogItem,
@@ -723,3 +724,102 @@ export const MEAL_SLOTS: MealSlot[] = [
   'Dinner',
   'Snacks',
 ];
+
+export const DEFAULT_BODY_COMP_GOALS: BodyCompositionGoals = {
+  startWeightKg: 95,
+  targetWeightKg: 80,
+  initialBodyFatPct: 28,
+  targetBodyFatMin: 15,
+  targetBodyFatMax: 18,
+};
+
+/**
+ * Computes US Navy body fat percentage from metric (cm) circumferences and height.
+ * Returns null if measurements are missing or geometrically invalid (e.g. waist <= neck).
+ */
+export function calculateUsNavyBodyFat(params: {
+  gender?: GenderOption;
+  heightCm?: number;
+  waistCm?: number;
+  neckCm?: number;
+  hipCm?: number;
+}): number | null {
+  const { gender, heightCm, waistCm, neckCm, hipCm } = params;
+  if (!heightCm || heightCm <= 0 || !waistCm || waistCm <= 0 || !neckCm || neckCm <= 0) {
+    return null;
+  }
+
+  let bodyFat: number;
+  if (gender === 'Female') {
+    if (!hipCm || hipCm <= 0) return null;
+    const sumMinusNeck = waistCm + hipCm - neckCm;
+    if (sumMinusNeck <= 0) return null;
+    const denom =
+      1.29579 -
+      0.35004 * Math.log10(sumMinusNeck) +
+      0.221 * Math.log10(heightCm);
+    if (denom <= 0) return null;
+    bodyFat = 495 / denom - 450;
+  } else {
+    const waistMinusNeck = waistCm - neckCm;
+    if (waistMinusNeck <= 0) return null;
+    const denom =
+      1.0324 -
+      0.19077 * Math.log10(waistMinusNeck) +
+      0.15456 * Math.log10(heightCm);
+    if (denom <= 0) return null;
+    bodyFat = 495 / denom - 450;
+  }
+
+  if (!Number.isFinite(bodyFat)) return null;
+  const clamped = Math.min(70, Math.max(2, bodyFat));
+  return Math.round(clamped * 10) / 10;
+}
+
+export interface WeightGoalProgress {
+  lostKg: number;
+  remainingKg: number;
+  progressPct: number;
+  isGainGoal: boolean;
+}
+
+export function computeWeightGoalProgress(
+  startWeightKg: number,
+  currentWeightKg: number,
+  targetWeightKg: number
+): WeightGoalProgress {
+  if (targetWeightKg > startWeightKg) {
+    const totalToGain = targetWeightKg - startWeightKg;
+    const gained = currentWeightKg - startWeightKg;
+    return {
+      lostKg: Math.round(gained * 10) / 10,
+      remainingKg: Math.round(Math.max(0, targetWeightKg - currentWeightKg) * 10) / 10,
+      progressPct:
+        totalToGain > 0
+          ? Math.min(100, Math.max(0, Math.round((gained / totalToGain) * 100)))
+          : 0,
+      isGainGoal: true,
+    };
+  }
+
+  if (startWeightKg === targetWeightKg) {
+    return {
+      lostKg: 0,
+      remainingKg: 0,
+      progressPct: 100,
+      isGainGoal: false,
+    };
+  }
+
+  const totalToLose = startWeightKg - targetWeightKg;
+  const lost = startWeightKg - currentWeightKg;
+  return {
+    lostKg: Math.round(lost * 10) / 10,
+    remainingKg: Math.round(Math.max(0, currentWeightKg - targetWeightKg) * 10) / 10,
+    progressPct:
+      totalToLose > 0
+        ? Math.min(100, Math.max(0, Math.round((lost / totalToLose) * 100)))
+        : 0,
+    isGainGoal: false,
+  };
+}
