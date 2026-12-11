@@ -7423,6 +7423,68 @@ body {
   color: rgba(255, 255, 255, 0.82);
 }
 
+.fitness-weight-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.fitness-weight-entry-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  font-size: 11px;
+  color: #ffffff;
+}
+
+.fitness-weight-entry-chip button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+}
+
+.fitness-weight-entry-chip button:hover {
+  color: #ffffff;
+}
+
+.fitness-health-weight-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.fitness-health-weight-pill {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(0, 0, 0, 0.18);
+  color: rgba(255, 255, 255, 0.9);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font: 600 11px/1.2 'DM Sans', system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.fitness-health-weight-pill.on {
+  background: rgba(154, 218, 176, 0.2);
+  border-color: rgba(154, 218, 176, 0.55);
+  color: #d6f5e0;
+}
+
 /* Apple Health Shortcut Sync Strip & Setup Modal */
 .fitness-health-toast {
   display: flex;
@@ -8596,6 +8658,44 @@ body {
   color: #9adab0;
 }
 
+.bodycomp-unit-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.bodycomp-unit-pills {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.bodycomp-unit-pill {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bodycomp-unit-pill.active {
+  background: var(--bg-selected);
+  border-color: var(--green-sage);
+  color: var(--green-deep);
+}
+
+:root[data-theme='dark'] .bodycomp-unit-pill.active {
+  color: #9adab0;
+}
+
 .bodycomp-form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
@@ -8909,6 +9009,24 @@ body {
   stroke: rgba(127, 179, 146, 0.45);
   stroke-width: 1;
   stroke-dasharray: 3 3;
+}
+
+.bodycomp-chart-band-label {
+  font-size: 9px;
+  font-weight: 600;
+  fill: var(--green-deep);
+  text-anchor: end;
+}
+
+:root[data-theme='dark'] .bodycomp-chart-band-label {
+  fill: #7fb392;
+}
+
+.bodycomp-chart-date-center {
+  font-size: 10px;
+  font-weight: 600;
+  fill: var(--text-muted);
+  text-anchor: middle;
 }
 
 .bodycomp-chart-grid {

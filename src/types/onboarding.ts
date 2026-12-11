@@ -27,6 +27,8 @@ export interface FitnessProfile {
   customCalories?: number;
   customProtein?: number;
   customWaterMl?: number;
+  syncHealthWeight?: boolean;
+  lastAppleHealthWeight?: number;
   updatedAt?: string;
 }
 

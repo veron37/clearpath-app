@@ -733,9 +733,18 @@ export const DEFAULT_BODY_COMP_GOALS: BodyCompositionGoals = {
   targetBodyFatMax: 18,
 };
 
+export function inchesToCm(inches: number): number {
+  return Math.round(inches * 2.54 * 100) / 100;
+}
+
+export function cmToInches(cm: number): number {
+  return Math.round((cm / 2.54) * 10) / 10;
+}
+
 /**
  * Computes US Navy body fat percentage from metric (cm) circumferences and height.
- * Returns null if measurements are missing or geometrically invalid (e.g. waist <= neck).
+ * Returns null if measurements are missing, invalid, or produce an unrealistic (< 3% or > 70%)
+ * result (for example when inches were entered into cm inputs).
  */
 export function calculateUsNavyBodyFat(params: {
   gender?: GenderOption;
@@ -771,9 +780,8 @@ export function calculateUsNavyBodyFat(params: {
     bodyFat = 495 / denom - 450;
   }
 
-  if (!Number.isFinite(bodyFat)) return null;
-  const clamped = Math.min(70, Math.max(2, bodyFat));
-  return Math.round(clamped * 10) / 10;
+  if (!Number.isFinite(bodyFat) || bodyFat < 3 || bodyFat > 70) return null;
+  return Math.round(bodyFat * 10) / 10;
 }
 
 export interface WeightGoalProgress {

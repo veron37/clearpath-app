@@ -331,13 +331,20 @@ export function FitnessScreen({
   const activeFreq: WorkoutFrequency =
     existingFitness?.workoutFrequency ?? 'moderate';
 
+  const latestLoggedWeightKg = useMemo(() => {
+    const logs = data.weightLogs ?? [];
+    if (logs.length === 0) return data.weightKg ?? 70;
+    const sorted = [...logs].sort((a, b) => a.date.localeCompare(b.date));
+    return sorted[sorted.length - 1].weightKg;
+  }, [data.weightLogs, data.weightKg]);
+
   const targets = useMemo(
     () =>
       calculateNutritionTargets({
         age: data.age ?? 22,
         gender: data.gender ?? 'Male',
         heightCm: data.heightCm ?? 172,
-        weightKg: data.weightKg ?? 70,
+        weightKg: latestLoggedWeightKg,
         workoutFrequency: activeFreq,
         goal: activeGoal,
         customCalories: existingFitness?.customCalories,
@@ -348,7 +355,7 @@ export function FitnessScreen({
       data.age,
       data.gender,
       data.heightCm,
-      data.weightKg,
+      latestLoggedWeightKg,
       activeFreq,
       activeGoal,
       existingFitness?.customCalories,
@@ -1008,6 +1015,33 @@ export function FitnessScreen({
     setWeightSavedBanner(true);
   };
 
+  const handleDeleteWeightEntry = async (dateKey: string) => {
+    const nextWeights = (data.weightLogs ?? [])
+      .filter((w) => w.date !== dateKey)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const latestWeight = nextWeights[nextWeights.length - 1]?.weightKg;
+    const patch: Partial<OnboardingData> = { weightLogs: nextWeights };
+    if (latestWeight !== undefined) {
+      patch.weightKg = latestWeight;
+    }
+    await onSaveProfile(patch);
+  };
+
+  const isHealthWeightSyncOn = existingFitness?.syncHealthWeight !== false;
+
+  const handleToggleHealthWeightSync = async () => {
+    await onSaveProfile({
+      fitness: {
+        setupDone: existingFitness?.setupDone ?? true,
+        goal: activeGoal,
+        workoutFrequency: activeFreq,
+        ...existingFitness,
+        syncHealthWeight: !isHealthWeightSyncOn,
+        updatedAt: new Date().toISOString(),
+      },
+    });
+  };
+
   // Loading / Calculating Screen after submitting setup questions
   if (isCalculating) {
     const goalOption =
@@ -1383,7 +1417,7 @@ export function FitnessScreen({
         <div>
           <h2 className="workouts-heading">Fitness</h2>
           <p className="fitness-subtitle-meta">
-            {goalMeta.label} · {freqMeta.label} · {data.weightKg ?? 70} kg
+            {goalMeta.label} · {freqMeta.label} · {latestLoggedWeightKg} kg
           </p>
         </div>
         <button type="button" className="icon-pill-btn" onClick={openEditSetup}>
@@ -2004,6 +2038,30 @@ export function FitnessScreen({
                         </span>
                       )}
                     </div>
+
+                    <div className="fitness-weight-chips-row">
+                      {[...weightHistory]
+                        .reverse()
+                        .slice(0, 6)
+                        .map((entry) => (
+                          <span key={entry.date} className="fitness-weight-entry-chip">
+                            <span>
+                              {parseDateKey(entry.date).toLocaleDateString('en-US', {
+                                month: 'short',
+                                day: 'numeric',
+                              })}
+                              : {entry.weightKg} kg
+                            </span>
+                            <button
+                              type="button"
+                              aria-label={`Delete weight entry for ${entry.date}`}
+                              onClick={() => void handleDeleteWeightEntry(entry.date)}
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                    </div>
                   </div>
                 );
               })()
@@ -2012,6 +2070,17 @@ export function FitnessScreen({
                 Log today&apos;s weight above to start tracking your progress graph.
               </div>
             )}
+
+            <div className="fitness-health-weight-toggle-row">
+              <span>Apple Health weight overwrite:</span>
+              <button
+                type="button"
+                className={`fitness-health-weight-pill${isHealthWeightSyncOn ? ' on' : ''}`}
+                onClick={() => void handleToggleHealthWeightSync()}
+              >
+                {isHealthWeightSyncOn ? 'On (smart guard)' : 'Off (manual only)'}
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -3145,7 +3214,7 @@ export function FitnessScreen({
                     Add <b>Find Health Samples</b> for:
                     <br />• <b>Steps</b> (Start Date: Today → <b>Calculate Statistics → Sum</b>)
                     <br />• <b>Active Energy</b> (Start Date: Today → <b>Calculate Statistics → Sum</b>)
-                    <br />• <b>Weight</b> (Sort: Start Date Latest First, Limit: 1)
+                    <br />• <b>Weight</b> (Optional: add <b>Start Date: Today</b> so old weights don&apos;t re-sync, or leave empty if you log weight here)
                   </span>
                 </div>
                 <div className="fitness-health-step">

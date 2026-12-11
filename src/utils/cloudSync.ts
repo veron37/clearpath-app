@@ -182,6 +182,8 @@ export async function fetchUserBundle(
     ?.clearpath_water_logs as Record<string, number> | undefined;
   const metaWeightLogs = userAuthRes.data.user?.user_metadata
     ?.clearpath_weight_logs as WeightLogEntry[] | undefined;
+  const metaWeightKg = userAuthRes.data.user?.user_metadata
+    ?.clearpath_weight_kg as number | undefined;
   const metaHealthLogs = userAuthRes.data.user?.user_metadata
     ?.clearpath_health_logs as Record<string, HealthDailyEntry> | undefined;
   const metaChecklist = userAuthRes.data.user?.user_metadata
@@ -216,6 +218,10 @@ export async function fetchUserBundle(
   const resolvedWeightLogs = Array.isArray(metaWeightLogs)
     ? metaWeightLogs
     : undefined;
+  const resolvedWeightKg =
+    typeof metaWeightKg === 'number' && Number.isFinite(metaWeightKg)
+      ? metaWeightKg
+      : profile?.weight_kg ?? undefined;
   const resolvedHealthLogs =
     metaHealthLogs && typeof metaHealthLogs === 'object'
       ? metaHealthLogs
@@ -262,7 +268,7 @@ export async function fetchUserBundle(
         avatarDataUrl: profile.avatar_url ?? undefined,
         gender: profile.gender ?? undefined,
         heightCm: profile.height_cm ?? undefined,
-        weightKg: profile.weight_kg ?? undefined,
+        weightKg: resolvedWeightKg,
         theme: resolvedTheme,
         reminderTime: profile.reminder_time ?? undefined,
         notes: resolvedNotes,
@@ -284,6 +290,7 @@ export async function fetchUserBundle(
       }
     : {
         age: 22,
+        weightKg: resolvedWeightKg,
         theme: resolvedTheme,
         notes: resolvedNotes,
         homeWidgets: resolvedHomeWidgets,
@@ -346,6 +353,9 @@ function buildMetadataPatch(data: Partial<OnboardingData>): Record<string, unkno
       .slice()
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(-30);
+  }
+  if (data.weightKg !== undefined) {
+    metaPatch.clearpath_weight_kg = data.weightKg;
   }
   if (data.healthLogs !== undefined) {
     const recentHealth = Object.entries(data.healthLogs)

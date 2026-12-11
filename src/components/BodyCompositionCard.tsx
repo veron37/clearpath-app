@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   DEFAULT_BODY_COMP_GOALS,
   calculateUsNavyBodyFat,
+  cmToInches,
   computeWeightGoalProgress,
+  inchesToCm,
 } from '../data/fitness';
 import type {
   BodyCompositionEntry,
@@ -151,6 +153,7 @@ export function BodyCompositionCard({
 
   // Check-in entry form state
   const [entryMode, setEntryMode] = useState<BodyFatSource>('navy');
+  const [tapeUnit, setTapeUnit] = useState<'in' | 'cm'>('in');
   const [manualBfInput, setManualBfInput] = useState('');
   const [waistInput, setWaistInput] = useState('');
   const [neckInput, setNeckInput] = useState('');
@@ -163,6 +166,28 @@ export function BodyCompositionCard({
 
   const isFemale = data.gender === 'Female';
 
+  const formatForUnit = (cmVal: number | undefined, unit: 'in' | 'cm') => {
+    if (!cmVal || cmVal <= 0) return '';
+    return unit === 'in'
+      ? String(cmToInches(cmVal))
+      : String(Math.round(cmVal * 10) / 10);
+  };
+
+  const handleChangeTapeUnit = (nextUnit: 'in' | 'cm') => {
+    if (nextUnit === tapeUnit) return;
+    const conv = (raw: string) => {
+      const n = parseFloat(raw);
+      if (!raw.trim() || !Number.isFinite(n) || n <= 0) return raw;
+      return nextUnit === 'in'
+        ? String(cmToInches(n))
+        : String(Math.round(inchesToCm(n) * 10) / 10);
+    };
+    setWaistInput(conv);
+    setNeckInput(conv);
+    setHipInput(conv);
+    setTapeUnit(nextUnit);
+  };
+
   // Seed form inputs when opening or changing date
   useEffect(() => {
     if (!isLoggingEntry) return;
@@ -173,13 +198,9 @@ export function BodyCompositionCard({
     if (existingForDate) {
       setEntryMode(existingForDate.source);
       setManualBfInput(String(existingForDate.bodyFatPct));
-      setWaistInput(
-        existingForDate.waistCm ? String(existingForDate.waistCm) : ''
-      );
-      setNeckInput(
-        existingForDate.neckCm ? String(existingForDate.neckCm) : ''
-      );
-      setHipInput(existingForDate.hipCm ? String(existingForDate.hipCm) : '');
+      setWaistInput(formatForUnit(existingForDate.waistCm, tapeUnit));
+      setNeckInput(formatForUnit(existingForDate.neckCm, tapeUnit));
+      setHipInput(formatForUnit(existingForDate.hipCm, tapeUnit));
       setHeightInput(
         String(existingForDate.heightCmUsed ?? data.heightCm ?? 175)
       );
@@ -187,21 +208,9 @@ export function BodyCompositionCard({
       setManualBfInput(
         activeEntry ? String(activeEntry.bodyFatPct) : String(goals.initialBodyFatPct)
       );
-      setWaistInput(
-        latestWithMeasurements?.waistCm
-          ? String(latestWithMeasurements.waistCm)
-          : ''
-      );
-      setNeckInput(
-        latestWithMeasurements?.neckCm
-          ? String(latestWithMeasurements.neckCm)
-          : ''
-      );
-      setHipInput(
-        latestWithMeasurements?.hipCm
-          ? String(latestWithMeasurements.hipCm)
-          : ''
-      );
+      setWaistInput(formatForUnit(latestWithMeasurements?.waistCm, tapeUnit));
+      setNeckInput(formatForUnit(latestWithMeasurements?.neckCm, tapeUnit));
+      setHipInput(formatForUnit(latestWithMeasurements?.hipCm, tapeUnit));
       setHeightInput(String(data.heightCm ?? 175));
     }
     setEntryError(null);
@@ -215,19 +224,42 @@ export function BodyCompositionCard({
   ]);
 
   const parsedHeight = parseFloat(heightInput);
-  const parsedWaist = parseFloat(waistInput);
-  const parsedNeck = parseFloat(neckInput);
-  const parsedHip = parseFloat(hipInput);
+  const parsedWaistRaw = parseFloat(waistInput);
+  const parsedNeckRaw = parseFloat(neckInput);
+  const parsedHipRaw = parseFloat(hipInput);
+
+  const toCmVal = (val: number) =>
+    tapeUnit === 'in' ? inchesToCm(val) : Math.round(val * 10) / 10;
+
+  const parsedWaistCm =
+    Number.isFinite(parsedWaistRaw) && parsedWaistRaw > 0
+      ? toCmVal(parsedWaistRaw)
+      : undefined;
+  const parsedNeckCm =
+    Number.isFinite(parsedNeckRaw) && parsedNeckRaw > 0
+      ? toCmVal(parsedNeckRaw)
+      : undefined;
+  const parsedHipCm =
+    Number.isFinite(parsedHipRaw) && parsedHipRaw > 0
+      ? toCmVal(parsedHipRaw)
+      : undefined;
+
+  const hasAllNavyInputs =
+    Number.isFinite(parsedHeight) &&
+    parsedHeight > 0 &&
+    parsedWaistCm !== undefined &&
+    parsedNeckCm !== undefined &&
+    (!isFemale || parsedHipCm !== undefined);
 
   const liveNavyEstimate = useMemo(() => {
     return calculateUsNavyBodyFat({
       gender: data.gender,
       heightCm: Number.isFinite(parsedHeight) ? parsedHeight : undefined,
-      waistCm: Number.isFinite(parsedWaist) ? parsedWaist : undefined,
-      neckCm: Number.isFinite(parsedNeck) ? parsedNeck : undefined,
-      hipCm: Number.isFinite(parsedHip) ? parsedHip : undefined,
+      waistCm: parsedWaistCm,
+      neckCm: parsedNeckCm,
+      hipCm: parsedHipCm,
     });
-  }, [data.gender, parsedHeight, parsedWaist, parsedNeck, parsedHip]);
+  }, [data.gender, parsedHeight, parsedWaistCm, parsedNeckCm, parsedHipCm]);
 
   const handleSaveGoals = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -292,20 +324,20 @@ export function BodyCompositionCard({
     setEntryError(null);
 
     const optionalWaist =
-      waistInput.trim() && Number.isFinite(parsedWaist) && parsedWaist > 30 && parsedWaist < 250
-        ? Math.round(parsedWaist * 10) / 10
+      waistInput.trim() && parsedWaistCm !== undefined && parsedWaistCm >= 40 && parsedWaistCm <= 250
+        ? parsedWaistCm
         : undefined;
     const optionalNeck =
-      neckInput.trim() && Number.isFinite(parsedNeck) && parsedNeck > 15 && parsedNeck < 90
-        ? Math.round(parsedNeck * 10) / 10
+      neckInput.trim() && parsedNeckCm !== undefined && parsedNeckCm >= 20 && parsedNeckCm <= 90
+        ? parsedNeckCm
         : undefined;
     const optionalHip =
       isFemale &&
       hipInput.trim() &&
-      Number.isFinite(parsedHip) &&
-      parsedHip > 40 &&
-      parsedHip < 250
-        ? Math.round(parsedHip * 10) / 10
+      parsedHipCm !== undefined &&
+      parsedHipCm >= 40 &&
+      parsedHipCm <= 250
+        ? parsedHipCm
         : undefined;
 
     let finalBfPct: number;
@@ -313,16 +345,16 @@ export function BodyCompositionCard({
       if (liveNavyEstimate === null) {
         setEntryError(
           isFemale
-            ? 'Enter valid height, waist, neck, and hip (waist + hip must exceed neck).'
-            : 'Enter valid height, waist, and neck (waist must be larger than neck).'
+            ? 'Check your height, waist, neck, and hip measurements (ensure cm vs inches matches your tape).'
+            : 'Check your height, waist, and neck measurements (ensure cm vs inches matches your tape, and waist > neck).'
         );
         return;
       }
       finalBfPct = liveNavyEstimate;
     } else {
       const manual = parseFloat(manualBfInput);
-      if (!Number.isFinite(manual) || manual < 2 || manual > 70) {
-        setEntryError('Enter a valid measured body fat percentage (2–70%).');
+      if (!Number.isFinite(manual) || manual < 3 || manual > 70) {
+        setEntryError('Enter a valid measured body fat percentage (3–70%).');
         return;
       }
       finalBfPct = Math.round(manual * 10) / 10;
@@ -383,6 +415,9 @@ export function BodyCompositionCard({
     return `Target ${goals.targetBodyFatMin}–${goals.targetBodyFatMax}%`;
   }, [displayBfPct, goals.targetBodyFatMin, goals.targetBodyFatMax]);
 
+  const fatMassKg = Math.round(currentWeightKg * (displayBfPct / 100) * 10) / 10;
+  const leanMassKg = Math.round((currentWeightKg - fatMassKg) * 10) / 10;
+
   // Build SVG Body Fat % History chart geometry (up to last 14 entries)
   const chartData = useMemo(() => {
     const series = sortedLogs.slice(-14);
@@ -396,11 +431,15 @@ export function BodyCompositionCard({
       goals.targetBodyFatMin,
       goals.targetBodyFatMax,
     ];
-    const rawMin = Math.min(...values);
-    const rawMax = Math.max(...values);
-    const minVal = Math.max(0, Math.floor(rawMin - 2));
-    const maxVal = Math.min(75, Math.ceil(rawMax + 2));
-    const span = Math.max(4, maxVal - minVal);
+    const dataMax = Math.max(...values);
+    const minVal = 0;
+    const maxVal = Math.max(40, Math.min(70, Math.ceil((dataMax + 4) / 10) * 10));
+    const step = maxVal > 40 ? 20 : 10;
+    const ticks: number[] = [];
+    for (let v = 0; v <= maxVal; v += step) {
+      ticks.push(v);
+    }
+    const span = Math.max(10, maxVal - minVal);
 
     const toY = (val: number) =>
       PAD_T + ((maxVal - val) / span) * plotH;
@@ -432,16 +471,12 @@ export function BodyCompositionCard({
     return {
       points,
       polyline: points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '),
-      minVal,
-      maxVal,
-      midVal: Math.round(((minVal + maxVal) / 2) * 10) / 10,
+      ticks: ticks.map((val) => ({ val, y: toY(val) })),
       bandTop,
       bandHeight: Math.max(4, bandBottom - bandTop),
       firstDate,
       lastDate,
-      midY: toY((minVal + maxVal) / 2),
-      topY: toY(maxVal),
-      bottomY: toY(minVal),
+      centerX: PAD_L + plotW / 2,
     };
   }, [sortedLogs, goals.targetBodyFatMin, goals.targetBodyFatMax]);
 
@@ -599,6 +634,25 @@ export function BodyCompositionCard({
                 Manual % (Measured)
               </button>
             </div>
+            <div className="bodycomp-unit-bar">
+              <span>Tape unit (waist / neck{isFemale ? ' / hip' : ''}):</span>
+              <div className="bodycomp-unit-pills" role="group" aria-label="Tape measurement unit">
+                <button
+                  type="button"
+                  className={`bodycomp-unit-pill${tapeUnit === 'in' ? ' active' : ''}`}
+                  onClick={() => handleChangeTapeUnit('in')}
+                >
+                  Inches (in)
+                </button>
+                <button
+                  type="button"
+                  className={`bodycomp-unit-pill${tapeUnit === 'cm' ? ' active' : ''}`}
+                  onClick={() => handleChangeTapeUnit('cm')}
+                >
+                  cm
+                </button>
+              </div>
+            </div>
           </div>
 
           {entryMode === 'navy' ? (
@@ -616,22 +670,22 @@ export function BodyCompositionCard({
                   />
                 </label>
                 <label className="bodycomp-field">
-                  <span>Waist (cm)</span>
+                  <span>Waist ({tapeUnit})</span>
                   <input
                     type="number"
                     step="0.1"
-                    placeholder="e.g. 96"
+                    placeholder={tapeUnit === 'in' ? 'e.g. 41' : 'e.g. 104'}
                     value={waistInput}
                     onChange={(e) => setWaistInput(e.target.value)}
                     required
                   />
                 </label>
                 <label className="bodycomp-field">
-                  <span>Neck (cm)</span>
+                  <span>Neck ({tapeUnit})</span>
                   <input
                     type="number"
                     step="0.1"
-                    placeholder="e.g. 39"
+                    placeholder={tapeUnit === 'in' ? 'e.g. 16' : 'e.g. 40.5'}
                     value={neckInput}
                     onChange={(e) => setNeckInput(e.target.value)}
                     required
@@ -639,11 +693,11 @@ export function BodyCompositionCard({
                 </label>
                 {isFemale && (
                   <label className="bodycomp-field">
-                    <span>Hip (cm)</span>
+                    <span>Hip ({tapeUnit})</span>
                     <input
                       type="number"
                       step="0.1"
-                      placeholder="e.g. 102"
+                      placeholder={tapeUnit === 'in' ? 'e.g. 40' : 'e.g. 102'}
                       value={hipInput}
                       onChange={(e) => setHipInput(e.target.value)}
                       required
@@ -661,6 +715,8 @@ export function BodyCompositionCard({
                 <strong className="bodycomp-navy-preview-val">
                   {liveNavyEstimate !== null
                     ? `${liveNavyEstimate}%`
+                    : hasAllNavyInputs
+                    ? `Check ${tapeUnit}/cm unit`
                     : 'Enter measurements'}
                 </strong>
               </div>
@@ -679,21 +735,21 @@ export function BodyCompositionCard({
                 />
               </label>
               <label className="bodycomp-field">
-                <span>Waist (cm, optional)</span>
+                <span>Waist ({tapeUnit}, optional)</span>
                 <input
                   type="number"
                   step="0.1"
-                  placeholder="e.g. 94"
+                  placeholder={tapeUnit === 'in' ? 'e.g. 40' : 'e.g. 101'}
                   value={waistInput}
                   onChange={(e) => setWaistInput(e.target.value)}
                 />
               </label>
               <label className="bodycomp-field">
-                <span>Neck (cm, optional)</span>
+                <span>Neck ({tapeUnit}, optional)</span>
                 <input
                   type="number"
                   step="0.1"
-                  placeholder="e.g. 39"
+                  placeholder={tapeUnit === 'in' ? 'e.g. 15.5' : 'e.g. 39'}
                   value={neckInput}
                   onChange={(e) => setNeckInput(e.target.value)}
                 />
@@ -762,12 +818,28 @@ export function BodyCompositionCard({
             {waistStats.latest !== null ? `${waistStats.latest} cm` : '—'}
           </strong>
           <span className="bodycomp-kpi-sub">
-            {waistStats.delta !== null
-              ? `${waistStats.delta > 0 ? '+' : ''}${waistStats.delta} cm vs start`
-              : waistStats.latest !== null
-              ? 'Baseline recorded'
+            {waistStats.latest !== null
+              ? `${cmToInches(waistStats.latest)} inches${
+                  waistStats.delta !== null
+                    ? ` (${waistStats.delta > 0 ? '+' : ''}${waistStats.delta} cm)`
+                    : ''
+                }`
               : 'Add via check-in'}
           </span>
+        </div>
+
+        <div className="bodycomp-kpi">
+          <span className="bodycomp-kpi-label">Fat mass</span>
+          <strong className="bodycomp-kpi-val">{fatMassKg} kg</strong>
+          <span className="bodycomp-kpi-sub">
+            {displayBfPct}% of {currentWeightKg} kg
+          </span>
+        </div>
+
+        <div className="bodycomp-kpi">
+          <span className="bodycomp-kpi-label">Lean body mass</span>
+          <strong className="bodycomp-kpi-val">{leanMassKg} kg</strong>
+          <span className="bodycomp-kpi-sub">Muscle, bone &amp; organs</span>
         </div>
       </div>
 
@@ -837,7 +909,7 @@ export function BodyCompositionCard({
             role="img"
             aria-label="Body fat percentage history chart"
           >
-            {/* Shaded 15-18% target zone */}
+            {/* Shaded target zone + label */}
             <rect
               x={PAD_L}
               y={chartData.bandTop}
@@ -859,44 +931,29 @@ export function BodyCompositionCard({
               y2={chartData.bandTop + chartData.bandHeight}
               className="bodycomp-chart-band-line"
             />
-
-            {/* Gridlines */}
-            <line
-              x1={PAD_L}
-              x2={CHART_W - PAD_R}
-              y1={chartData.topY}
-              y2={chartData.topY}
-              className="bodycomp-chart-grid"
-            />
-            <line
-              x1={PAD_L}
-              x2={CHART_W - PAD_R}
-              y1={chartData.midY}
-              y2={chartData.midY}
-              className="bodycomp-chart-grid"
-            />
-            <line
-              x1={PAD_L}
-              x2={CHART_W - PAD_R}
-              y1={chartData.bottomY}
-              y2={chartData.bottomY}
-              className="bodycomp-chart-grid"
-            />
-
-            {/* Y-axis labels */}
-            <text x={PAD_L - 6} y={chartData.topY + 3} className="bodycomp-chart-axis">
-              {chartData.maxVal}%
-            </text>
-            <text x={PAD_L - 6} y={chartData.midY + 3} className="bodycomp-chart-axis">
-              {chartData.midVal}%
-            </text>
             <text
-              x={PAD_L - 6}
-              y={chartData.bottomY + 3}
-              className="bodycomp-chart-axis"
+              x={CHART_W - PAD_R - 2}
+              y={chartData.bandTop - 4}
+              className="bodycomp-chart-band-label"
             >
-              {chartData.minVal}%
+              Target {goals.targetBodyFatMin}–{goals.targetBodyFatMax}%
             </text>
+
+            {/* Gridlines + Y-axis labels */}
+            {chartData.ticks.map((tick) => (
+              <g key={tick.val}>
+                <line
+                  x1={PAD_L}
+                  x2={CHART_W - PAD_R}
+                  y1={tick.y}
+                  y2={tick.y}
+                  className="bodycomp-chart-grid"
+                />
+                <text x={PAD_L - 6} y={tick.y + 3} className="bodycomp-chart-axis">
+                  {tick.val}%
+                </text>
+              </g>
+            ))}
 
             {/* Line */}
             {chartData.points.length >= 2 && (
@@ -939,17 +996,27 @@ export function BodyCompositionCard({
             })}
 
             {/* X-axis date labels */}
-            <text x={PAD_L} y={CHART_H - 5} className="bodycomp-chart-date-start">
-              {chartData.firstDate}
-            </text>
-            {chartData.points.length >= 2 && (
+            {chartData.points.length === 1 ? (
               <text
-                x={CHART_W - PAD_R}
+                x={chartData.centerX}
                 y={CHART_H - 5}
-                className="bodycomp-chart-date-end"
+                className="bodycomp-chart-date-center"
               >
-                {chartData.lastDate}
+                {chartData.firstDate}
               </text>
+            ) : (
+              <>
+                <text x={PAD_L} y={CHART_H - 5} className="bodycomp-chart-date-start">
+                  {chartData.firstDate}
+                </text>
+                <text
+                  x={CHART_W - PAD_R}
+                  y={CHART_H - 5}
+                  className="bodycomp-chart-date-end"
+                >
+                  {chartData.lastDate}
+                </text>
+              </>
             )}
           </svg>
         ) : (
@@ -1008,7 +1075,9 @@ export function BodyCompositionCard({
                         <span>· {weightForEntry} kg</span>
                       )}
                       {entry.waistCm !== undefined && (
-                        <span>· Waist {entry.waistCm} cm</span>
+                        <span>
+                          · Waist {entry.waistCm} cm ({cmToInches(entry.waistCm)} in)
+                        </span>
                       )}
                       {entry.neckCm !== undefined && (
                         <span>· Neck {entry.neckCm} cm</span>

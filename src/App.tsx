@@ -269,19 +269,61 @@ function consumeAppleHealthQueryParams(): string | null {
     ),
   };
 
+  let skippedStaleWeightMsg: string | null = null;
   if (weight !== undefined && weight >= 30 && weight <= 250) {
     const roundedWeight = Math.round(weight * 10) / 10;
-    const withoutToday = (current.weightLogs ?? []).filter(
-      (w) => w.date !== today
-    );
-    const nextWeights = [
-      ...withoutToday,
-      { date: today, weightKg: roundedWeight },
-    ]
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .slice(-60);
-    patch.weightLogs = nextWeights;
-    patch.weightKg = roundedWeight;
+    const syncWeightEnabled = current.fitness?.syncHealthWeight !== false;
+
+    if (syncWeightEnabled) {
+      const sortedExisting = [...(current.weightLogs ?? [])].sort((a, b) =>
+        a.date.localeCompare(b.date)
+      );
+      const latestLoggedWeight =
+        sortedExisting.length > 0
+          ? sortedExisting[sortedExisting.length - 1].weightKg
+          : current.weightKg;
+      const hasTodayWeight = sortedExisting.some((w) => w.date === today);
+      const prevHealthWeight = current.fitness?.lastAppleHealthWeight;
+
+      const isRepeatedStaleSample =
+        prevHealthWeight !== undefined &&
+        roundedWeight === prevHealthWeight &&
+        latestLoggedWeight !== undefined &&
+        latestLoggedWeight !== roundedWeight;
+
+      const todayManuallyDiffers =
+        hasTodayWeight &&
+        latestLoggedWeight !== undefined &&
+        latestLoggedWeight !== roundedWeight;
+
+      if (isRepeatedStaleSample || todayManuallyDiffers) {
+        if (current.fitness && roundedWeight !== prevHealthWeight) {
+          patch.fitness = {
+            ...current.fitness,
+            lastAppleHealthWeight: roundedWeight,
+          };
+        }
+        skippedStaleWeightMsg = `kept ${latestLoggedWeight} kg (ignored stale Apple Health ${roundedWeight} kg)`;
+      } else {
+        const withoutToday = (current.weightLogs ?? []).filter(
+          (w) => w.date !== today
+        );
+        const nextWeights = [
+          ...withoutToday,
+          { date: today, weightKg: roundedWeight },
+        ]
+          .sort((a, b) => a.date.localeCompare(b.date))
+          .slice(-60);
+        patch.weightLogs = nextWeights;
+        patch.weightKg = roundedWeight;
+        if (current.fitness) {
+          patch.fitness = {
+            ...current.fitness,
+            lastAppleHealthWeight: roundedWeight,
+          };
+        }
+      }
+    }
   }
 
   saveOnboardingData(patch);
@@ -304,6 +346,8 @@ function consumeAppleHealthQueryParams(): string | null {
   }
   if (patch.weightKg !== undefined) {
     parts.push(`${patch.weightKg} kg`);
+  } else if (skippedStaleWeightMsg) {
+    parts.push(skippedStaleWeightMsg);
   }
   return parts.length > 0
     ? `Synced from Apple Health: ${parts.join(' · ')}`
@@ -459,6 +503,8 @@ export function App() {
         const metaSyncRes = await syncUserMetadata({
           ...(source.healthLogs ? { healthLogs: source.healthLogs } : {}),
           ...(source.weightLogs ? { weightLogs: source.weightLogs } : {}),
+          ...(source.weightKg !== undefined ? { weightKg: source.weightKg } : {}),
+          ...(source.fitness ? { fitness: source.fitness } : {}),
         });
         if (!active) return;
         if (metaSyncRes.error) {
